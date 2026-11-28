@@ -29,6 +29,7 @@
   --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
   --r: 8px;
   --tour-sombra: rgba(15, 53, 51, .62);
+  --tour-anel: #f0b45e;   /* âmbar claro: aparece sobre a sombra e sobre a barra verde, nos dois temas */
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -765,7 +766,10 @@ td .jz-etq { white-space: normal; max-width: 22rem; }
 .tour { position: fixed; inset: 0; z-index: 40; }
 .tour-sombra { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .tour-escuro { fill: var(--tour-sombra); }
+.tour-anel { fill: none; stroke: var(--tour-anel); stroke-width: 4; animation: tour-pulso 1.4s ease-in-out infinite; }
+@keyframes tour-pulso { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 .tour-balao { position: fixed; z-index: 41; width: min(340px, calc(100vw - 20px)); padding: 14px 16px 12px; border-radius: var(--r); background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow), 0 10px 28px rgba(0, 0, 0, .22); transition: top .3s, left .3s; }
+.tour-area { margin-bottom: 2px; font-size: 12px; letter-spacing: .02em; }
 .tour-cab { display: flex; align-items: baseline; gap: 10px; justify-content: space-between; }
 .tour-balao h2 { margin: 0; font-size: 16px; }
 .tour-passo { white-space: nowrap; }
