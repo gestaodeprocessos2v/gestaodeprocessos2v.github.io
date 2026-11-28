@@ -29,7 +29,8 @@
     { alvos: [PRIMEIRA + ' [data-acao="devolver"]'], tit: 'Devolver', txt: 'Devolve o processo a quem cuida dele, com um motivo.' },
     { alvos: ['.linha [data-macao="abrir"]'], tit: 'Minuta', txt: 'Quando há um texto preparado para o processo, este botão o abre, com opção de copiar.' },
     { alvos: ['.jz-etq'], tit: 'Recomendação JS ou JT', txt: 'JS é a recomendação da Substituta e JT, a do Titular. Clique na etiqueta para ler o texto.' },
-    { alvos: ['.qd-botao', '.tour-botao'], tit: 'Para rever', txt: '“Regras da fila” explica como os processos chegam até você. “Como usar” mostra este passeio de novo.' },
+    { alvos: ['.qd-botao'], tit: 'Rever as regras da fila', txt: 'O quadro “Regras da fila” explica como os processos chegam até você. Para lê-lo de novo quando quiser, clique aqui.' },
+    { alvos: ['.tour-botao'], tit: 'Rever este passeio', txt: 'Para ver estas explicações de novo, clique em “Como usar”.' },
   ];
 
   const T = { ativo: false, passos: [], i: 0, depois: null, atual: [], quadro: 0, el: null, lido: false, visto: null };
