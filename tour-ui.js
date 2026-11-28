@@ -20,14 +20,15 @@
     { alvos: ['#btn-areas'], tit: 'Menu', txt: 'Aqui ficam as outras áreas do painel e a aparência (clara ou escura).' },
     { alvos: ['#quem'], tit: 'Você', txt: 'Nome e perfil de quem está usando o painel.' },
     { alvos: ['#abas'], tit: 'Abas', txt: 'A primeira aba é a sua lista de processos. “Geral” mostra a fila de todos.' },
-    { alvos: ['.contagens'], tit: 'Resumo da fila', txt: 'Quantos processos há em cada grupo: urgentes, devolvidos, prioritários, os demais e os concluídos.' },
+    { alvos: ['.contagens'], tit: 'Resumo da fila', txt: 'Quantos processos há em cada grupo: urgentes, devolvidos, prioritários, os demais e os concluídos. Clique num card para ir direto a essa parte da fila.' },
+    { alvos: ['p.atualizacao'], tit: 'Atualização das listas', txt: 'Data e hora do último envio da lista do PJe ao painel (e, quando houver, das listas do JD e do PJE1). A fila mostra o PJe daquele momento: o que mudar no PJe depois só aparece no próximo envio.' },
     { alvos: ['.filtros'], tit: 'Busca e filtros', txt: 'Procure pelo número do processo ou filtre por tarefa, etiqueta e outros critérios.' },
     { alvos: [PRIMEIRA], tit: 'Um processo', txt: 'Cada linha é um processo, já na ordem de trabalho. Clique no número para copiá-lo e colar no PJe.' },
     { alvos: [PRIMEIRA + ' [data-acao="concluir"]'], tit: 'Concluir', txt: 'Ao terminar o processo, clique aqui. Ele sai da lista; se marcar por engano, dá para desfazer.' },
     { alvos: [PRIMEIRA + ' [data-acao="enviar"]'], tit: 'Enviar', txt: 'Manda o processo para a fila de outra pessoa, com um motivo.' },
     { alvos: [PRIMEIRA + ' [data-acao="devolver"]'], tit: 'Devolver', txt: 'Devolve o processo a quem cuida dele, com um motivo.' },
     { alvos: ['.linha [data-macao="abrir"]'], tit: 'Minuta', txt: 'Quando há um texto preparado para o processo, este botão o abre, com opção de copiar.' },
-    { alvos: ['.jz-etq'], tit: 'Recomendação da juíza', txt: 'JS é a recomendação da Substituta e JT, a da Titular. Clique na etiqueta para ler o texto.' },
+    { alvos: ['.jz-etq'], tit: 'Recomendação JS ou JT', txt: 'JS é a recomendação da Substituta e JT, a do Titular. Clique na etiqueta para ler o texto.' },
     { alvos: ['.qd-botao', '.tour-botao'], tit: 'Para rever', txt: '“Regras da fila” explica como os processos chegam até você. “Como usar” mostra este passeio de novo.' },
   ];
 
