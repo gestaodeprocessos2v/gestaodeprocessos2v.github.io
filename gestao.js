@@ -416,7 +416,7 @@
       ['prod', 'Produtividade', ultimoEnvio(st.prod && st.prod.envios)],
       ['inspecao', 'Inspeção Integrada (BI)', st.inspecao && st.inspecao.envio && st.inspecao.envio.enviadoEm],
       ['analises', 'Análises da IA (última gravação)', st.analises && st.analises.ultimaGravacao],
-      ['juiza', 'Recomendações da juíza (última gravação)', st.juiza && st.juiza.ultimaGravacao],
+      ['juiza', 'Recomendações do(a) magistrado(a) (última gravação)', st.juiza && st.juiza.ultimaGravacao],
     ];
     let algumVelho = false;   // com dado desatualizado, o painel fica destacado quando oculto (classe "alerta")
     const linhas = fontes.map(([id, nome, t]) => {

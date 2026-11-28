@@ -20,6 +20,8 @@
   const SUPORTE = typeof window.showDirectoryPicker === 'function';
   const ALVO = 'ia-recomendacoes';
   const NOME = { JS: 'Substituta', JT: 'Titular' };
+  // Quem fez a recomendação, com o artigo certo: "da juíza Substituta" e "do juiz Titular" (pedido do Alberto, 28/11/2026).
+  const DE = m => m === 'JT' ? 'do juiz Titular' : m === 'JS' ? 'da juíza Substituta' : 'do(a) magistrado(a)';
   const PASTA = { JS: 'Análise JS', JT: 'Análise JT' };
   const MAX_ARQUIVO = 300000;
   const INTERVALO = 3000, ESPERA_MAX = 4 * 3600 * 1000;
@@ -49,7 +51,7 @@
     if (!recs || !recs.length) return '';
     const botoes = recs.map(rec => {
       const velha = R.recomendacaoDesatualizada(rec, l), data = dataBR(rec.dataArquivo);
-      const balao = [velha, `Recomendação da juíza ${NOME[rec.magistrada]} (${rec.magistrada})${data ? ' de ' + data : ''}: ${rec.resumo}.${rec.semLeitura ? ' Alerta sem leitura dos autos.' : ''} Clique para ler.`].filter(Boolean).join(' ');
+      const balao = [velha, `Recomendação ${DE(rec.magistrada)} (${rec.magistrada})${data ? ' de ' + data : ''}: ${rec.resumo}.${rec.semLeitura ? ' Alerta sem leitura dos autos.' : ''} Clique para ler.`].filter(Boolean).join(' ');
       return `<button class="jz-etq${velha ? ' velha' : rec.semLeitura ? ' sem-leitura' : ''}" type="button" data-jzacao="abrir" data-n="${esc(n)}" data-m="${esc(rec.magistrada)}" data-velha="${esc(velha)}" data-balao="${esc(balao)}" aria-description="${esc(balao)}"><span class="jz-rot">${esc(rec.magistrada)}</span><span class="jz-cam">${esc(rec.resumo)}</span>${velha ? '<span class="jz-aviso">desatualizada</span>' : rec.semLeitura ? '<span class="jz-aviso">sem leitura dos autos</span>' : ''}</button>`;
     }).join('');
     return `<div class="jz-linha">${botoes}</div>`;
@@ -64,7 +66,7 @@
     const t = z.textos[chaveTexto(s.n, s.m)];
     const corpo = t == null ? (s.erro ? '<p class="aviso erro">Não foi possível abrir a recomendação agora.</p>' : '<p>Carregando…</p>') : `<div class="ia-texto">${R.mdParaHtml(t)}</div>`;
     el.innerHTML = `<div class="modal-fundo" data-jzacao="fechar-fundo"><div class="modal em-modal" role="dialog" aria-modal="true" aria-labelledby="jz-modal-tit">
-      <h2 id="jz-modal-tit">Recomendação da juíza (${esc(s.m)}) · <span class="mono">${esc(fmtCNJ(s.n))}</span></h2>
+      <h2 id="jz-modal-tit">Recomendação ${esc(DE(s.m))} (${esc(s.m)}) · <span class="mono">${esc(fmtCNJ(s.n))}</span></h2>
       <div class="corpo">
         ${s.velha ? `<div class="aviso novo"><b>Pode estar desatualizada.</b> ${esc(s.velha)} Confira no PJe.</div>` : ''}
         ${corpo}
@@ -270,7 +272,7 @@
       for (const k of Object.keys(z.textos)) if (k.endsWith('|' + x.m)) delete z.textos[k];
       await P.carregarRecomendacoes();
       z.envio = null;
-      toast(`Recomendações da juíza (${x.m}): ${plural(itens.length, 'gravada', 'gravadas')}.`);
+      toast(`Recomendações ${DE(x.m)} (${x.m}): ${plural(itens.length, 'gravada', 'gravadas')}.`);
     } catch (e) { falha(e); }
     finally { z.gravando = false; render(); }
   }
@@ -310,7 +312,7 @@
   }
   const COLUNAS_PLANILHA = [
     { t: 'Número do processo', largura: 27 }, { t: 'Magistrada', largura: 12 }, { t: 'Recomendação', largura: 40 },
-    { t: 'Texto da recomendação', largura: 90 }, { t: 'Sem leitura dos autos', largura: 14 }, { t: 'Data do arquivo da juíza', tipo: 'data', largura: 16 },
+    { t: 'Texto da recomendação', largura: 90 }, { t: 'Sem leitura dos autos', largura: 14 }, { t: 'Data do arquivo do(a) magistrado(a)', tipo: 'data', largura: 16 },
     { t: 'No painel', largura: 11 }, { t: 'Tarefa no PJe', largura: 44 }, { t: 'Data de entrada na tarefa', tipo: 'data', largura: 16 },
     { t: 'Dias na tarefa', tipo: 'numero', largura: 12 }, { t: 'Setor no painel', largura: 22 }, { t: 'Classe', largura: 12 }, { t: 'Responsável na fila', largura: 30 },
     { t: 'Situação da recomendação', largura: 34 }, { t: 'Concluído no painel depois do arquivo', largura: 18 }, { t: 'Concluído em', largura: 18 }, { t: 'Concluído por (fila)', largura: 28 },
@@ -327,14 +329,14 @@
       c ? 'Sim' : (item ? 'Não' : ''), c ? dataHoraBR(c.em) : '', c ? P.nomeDe(c.pessoa) : '',
       r.situacao || '', r.gravadoEm ? dataHoraBR(r.gravadoEm) : ''];
   }
-  const FONTE_PLANILHA = 'Arquivos _Recomendacao.md gerados pela IA a partir do arquivo da juíza, cruzados com as filas atuais do painel';
+  const FONTE_PLANILHA = 'Arquivos _Recomendacao.md gerados pela IA a partir do arquivo do(a) magistrado(a), cruzados com as filas atuais do painel';
 
   function planilhaPrevia() {
     const z = Z(), x = z.envio;
     if (!x || x.estado !== 'ok' || !x.itens.length) { toast('Verifique a pasta antes: não há nada para a planilha.'); return; }
     const onde = ondeEsta();
     P.baixarPlanilha({
-      arquivo: `recomendacoes-juiza-${x.m.toLowerCase()}`, titulo: `Recomendações da juíza ${x.m} (${NOME[x.m]}): pasta lida`, aba: 'Recomendações', fonte: FONTE_PLANILHA,
+      arquivo: `recomendacoes-juiza-${x.m.toLowerCase()}`, titulo: `Recomendações ${DE(x.m)} (${x.m}): pasta lida`, aba: 'Recomendações', fonte: FONTE_PLANILHA,
       filtros: [`Magistrada: ${x.m}`],
       colunas: COLUNAS_PLANILHA,
       linhas: x.itens.map(i => linhaPlanilha({ numero: i.rec.numero, mag: x.m, resumo: i.rec.resumo, texto: i.rec.texto, semLeitura: i.rec.semLeitura, dataArquivo: i.rec.dataArquivo, situacao: SIT_TEXTO[i.sit] }, onde)),
@@ -347,7 +349,7 @@
       const linhas = await todas((a, b) => st.sb.from('analises_juiza').select('numero,magistrada,resumo,sem_leitura,texto,data_arquivo,gravado_em').order('magistrada').order('numero').range(a, b));
       if (!linhas.length) { toast('Não há recomendações gravadas no painel.'); return; }
       P.baixarPlanilha({
-        arquivo: 'recomendacoes-juiza-gravadas', titulo: 'Recomendações da juíza gravadas no painel', aba: 'Recomendações', fonte: FONTE_PLANILHA,
+        arquivo: 'recomendacoes-juiza-gravadas', titulo: 'Recomendações do(a) magistrado(a) gravadas no painel', aba: 'Recomendações', fonte: FONTE_PLANILHA,
         colunas: COLUNAS_PLANILHA,
         linhas: linhas.map(r => linhaPlanilha({ numero: r.numero, mag: r.magistrada, resumo: r.resumo, texto: r.texto, semLeitura: !!r.sem_leitura, dataArquivo: r.data_arquivo || '', situacao: 'Gravada no painel', gravadoEm: Date.parse(r.gravado_em) || null }, onde)),
       });
@@ -362,7 +364,7 @@
   function linhaPasta() {
     const z = Z(), sit = z.permissao, b = (acao, txt) => `<button class="btn" type="button" data-jzacao="${acao}">${txt}</button>`;
     if (sit === 'granted') return `<div class="small muted ia-pasta">Pasta “${esc(z.pasta.name)}” liberada para leitura e gravação. ${b('escolher', 'Trocar pasta')}</div>`;
-    if (sit === 'sem-pasta') return `<div class="aviso novo">Escolha a pasta <b>_Processos (Download)</b> (a que tem “Análise JS” e “Análise JT”). O painel grava nela o arquivo da juíza e lê o resultado; não grava mais nada. ${b('escolher', 'Escolher a pasta')}</div>`;
+    if (sit === 'sem-pasta') return `<div class="aviso novo">Escolha a pasta <b>_Processos (Download)</b> (a que tem “Análise JS” e “Análise JT”). O painel grava nela o arquivo do(a) magistrado(a) e lê o resultado; não grava mais nada. ${b('escolher', 'Escolher a pasta')}</div>`;
     if (sit === 'prompt' || sit === 'denied') return `<div class="aviso novo">A pasta “${esc(z.pasta.name)}” precisa ser liberada de novo neste navegador, com permissão para gravar. ${b('liberar', 'Liberar a pasta')} ${b('escolher', 'Escolher outra pasta')}</div>`;
     if (sit === 'sem-suporte') return '<div class="aviso erro">Este navegador não lê nem grava pastas do computador (use o Edge ou o Chrome).</div>';
     return '';
@@ -395,7 +397,7 @@
       <div><b>Pasta “${esc(x.pasta)}”</b> lida às ${esc(dataHoraBR(x.em).split(' ').pop())}.</div>
       <div class="small"><b class="mono">${conta('nova')}</b> ${conta('nova') === 1 ? 'nova' : 'novas'} · <b class="mono">${conta('substitui')}</b> para substituir · <b class="mono">${conta('igual')}</b> sem mudança${nFora ? ` · <b class="mono">${nFora}</b> de processos fora das filas (não entram)` : ''}.</div>
       <div class="aviso novo"><b>Gravar substitui tudo o que há da ${esc(x.m)} no painel</b> pelas ${plural(entram.length, 'recomendação desta pasta', 'recomendações desta pasta')}${x.saem ? `; ${plural(x.saem, 'processo sai', 'processos saem')} do painel` : ''}.</div>
-      ${nVelhas ? `<div class="small muted">${plural(nVelhas, 'recomendação já entra marcada', 'recomendações já entram marcadas')} como desatualizada: o processo chegou à tarefa depois do arquivo da juíza.</div>` : ''}
+      ${nVelhas ? `<div class="small muted">${plural(nVelhas, 'recomendação já entra marcada', 'recomendações já entram marcadas')} como desatualizada: o processo chegou à tarefa depois do arquivo do(a) magistrado(a).</div>` : ''}
       ${x.itens.length ? `<div class="tabela-wrap"><table><thead><tr><th>Processo</th><th>Recomendação</th><th>Situação</th></tr></thead><tbody>${linhas}</tbody></table></div>` : '<p class="small muted">A pasta não tem nenhum arquivo “_Recomendacao.md”.</p>'}
       ${erros}
       <div class="linha-botoes">
@@ -417,17 +419,17 @@
     const ir = !z.pedido && !z.enviando && z.arquivo && pronta;
     const fallback = z.pedido ? `<p class="small muted">Se o Edge não perguntou nada, <a href="${esc(enderecoRotina(z.mag))}" data-jzacao="relancar">peça a rotina de novo</a>.</p>` : '';
     return `<section class="painel" id="painel-recomendacoes">
-      <h2>Recomendações da juíza</h2>
-      <p>Envie o arquivo de recomendações que a juíza gerou (um .txt com vários processos). A IA, neste computador, lê o arquivo e grava uma recomendação por processo na pasta da magistrada (“Análise JS” ou “Análise JT”); depois você confere e grava no painel. A recomendação aparece na linha do processo, para quem tem o processo na fila. Cada envio substitui o que havia daquela magistrada. É uma sugestão da IA a partir do arquivo: não substitui a leitura do documento citado.</p>
+      <h2>Recomendações do(a) magistrado(a)</h2>
+      <p>Envie o arquivo de recomendações que o(a) magistrado(a) gerou (um .txt com vários processos). A IA, neste computador, lê o arquivo e grava uma recomendação por processo na pasta do(a) magistrado(a) (“Análise JS” ou “Análise JT”); depois você confere e grava no painel. A recomendação aparece na linha do processo, para quem tem o processo na fila. Cada envio substitui o que havia daquele(a) magistrado(a). É uma sugestão da IA a partir do arquivo: não substitui a leitura do documento citado.</p>
       <p class="small muted">As análises da IA do Gestor não são afetadas por este quadro.</p>
       ${linhaPasta()}
       ${z.erroPasta ? `<div class="aviso erro">${esc(z.erroPasta)}</div>` : ''}
       <div class="jz-mag" role="radiogroup" aria-label="Magistrada">${radio('JS')}${radio('JT')}</div>
-      <label class="campo"><span>Arquivo da juíza (.txt)</span><input id="jz-arquivo" type="file" accept=".txt,text/plain"></label>
+      <label class="campo"><span>Arquivo do(a) magistrado(a) (.txt)</span><input id="jz-arquivo" type="file" accept=".txt,text/plain"></label>
       ${z.arquivo ? `<p class="small">Arquivo escolhido: <b>${esc(z.arquivo.nome)}</b> (${z.arquivo.texto.length.toLocaleString('pt-BR')} caracteres).</p>` : ''}
       <div class="linha-botoes">
-        <button class="btn primario" type="button" data-jzacao="enviar"${ir ? '' : ' disabled'} ${balao('Salva o arquivo na pasta da magistrada e pede à IA, neste computador, para ler. O login e o Claude continuam seus.')}>${z.enviando ? 'Enviando…' : z.pedido ? 'Em andamento…' : 'Enviar e processar'}</button>
-        ${pronta ? `<button class="btn" type="button" data-jzacao="verificar"${lendo ? ' disabled' : ''} ${balao('Lê os arquivos já gerados na pasta da magistrada escolhida e mostra o que será gravado')}>${lendo ? 'Verificando…' : 'Verificar a pasta'}</button>` : ''}
+        <button class="btn primario" type="button" data-jzacao="enviar"${ir ? '' : ' disabled'} ${balao('Salva o arquivo na pasta do(a) magistrado(a) e pede à IA, neste computador, para ler. O login e o Claude continuam seus.')}>${z.enviando ? 'Enviando…' : z.pedido ? 'Em andamento…' : 'Enviar e processar'}</button>
+        ${pronta ? `<button class="btn" type="button" data-jzacao="verificar"${lendo ? ' disabled' : ''} ${balao('Lê os arquivos já gerados na pasta do(a) magistrado(a) escolhido(a) e mostra o que será gravado')}>${lendo ? 'Verificando…' : 'Verificar a pasta'}</button>` : ''}
       </div>
       ${andamento()}
       ${fallback}

@@ -1048,7 +1048,7 @@
   // A recomendação vale para o dia do arquivo da juíza: fica desatualizada se o processo chegou à tarefa atual depois dele.
   function recomendacaoDesatualizada(rec, item) {
     const motivo = analiseDesatualizada({ tarefa: '', analisadoEm: rec && rec.dataArquivo }, item);
-    return motivo ? 'O processo chegou à tarefa atual depois do arquivo da juíza.' : '';
+    return motivo ? 'O processo chegou à tarefa atual depois do arquivo do(a) magistrado(a).' : '';
   }
 
   // A análise vale para a tarefa em que o processo estava. Fica desatualizada se ele chegou à tarefa atual depois do dia
