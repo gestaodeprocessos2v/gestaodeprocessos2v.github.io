@@ -189,5 +189,9 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && E().aberto) fechar(); });
 
   // O login pode terminar antes de este arquivo carregar (sessão já guardada e dados rápidos): abre aqui e redesenha a Fila com o botão.
-  if (st.estado === 'ok' && !st.quadro) { P.abrirQuadro(true); P.render(); }
+  // O tour "Como usar" (tour-ui.js, carregado antes) vem primeiro na 1ª entrada; o quadro abre quando ele termina.
+  if (st.estado === 'ok' && !st.quadro) {
+    if (P.iniciarTour) P.iniciarTour(true, () => P.abrirQuadro(true)); else P.abrirQuadro(true);
+    P.render();
+  }
 })();

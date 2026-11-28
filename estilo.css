@@ -28,6 +28,7 @@
   --font-body: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
   --r: 8px;
+  --tour-sombra: rgba(15, 53, 51, .62);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -40,6 +41,7 @@
     --prod-0: #6fb0a5; --prod-1: #86a6da; --prod-2: #b496d4; --prod-3: #9ac080; --prod-4: #c9a790; --prod-5: #a6aeba; --prod-6: #d6b873; --prod-7: #cd93b9;
     --par-cab-bg: #35527f; --par-cab-ink: #dbe8fc;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 18px rgba(0, 0, 0, .2);
+    --tour-sombra: rgba(0, 0, 0, .7);
     color-scheme: dark;
   }
 }
@@ -53,6 +55,7 @@
     --prod-0: #6fb0a5; --prod-1: #86a6da; --prod-2: #b496d4; --prod-3: #9ac080; --prod-4: #c9a790; --prod-5: #a6aeba; --prod-6: #d6b873; --prod-7: #cd93b9;
   --par-cab-bg: #35527f; --par-cab-ink: #dbe8fc;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 18px rgba(0, 0, 0, .2);
+    --tour-sombra: rgba(0, 0, 0, .7);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -756,3 +759,17 @@ td .jz-etq { white-space: normal; max-width: 22rem; }
 .rotinas-grade > section.painel > .campo, .rotinas-grade > section.painel > .automacao { align-self: end; }
 .rot-situacao { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .rot-situacao:empty { display: none; }
+
+/* Tour "Como usar" (tour-ui.js): sombra em SVG com máscara (um recorte por ponto destacado) e balão com os botões.
+   Fica acima dos menus e modais (z-index 30). A cor da sombra é --tour-sombra, definida nos dois temas. */
+.tour { position: fixed; inset: 0; z-index: 40; }
+.tour-sombra { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.tour-escuro { fill: var(--tour-sombra); }
+.tour-balao { position: fixed; z-index: 41; width: min(340px, calc(100vw - 20px)); padding: 14px 16px 12px; border-radius: var(--r); background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow), 0 10px 28px rgba(0, 0, 0, .22); transition: top .3s, left .3s; }
+.tour-cab { display: flex; align-items: baseline; gap: 10px; justify-content: space-between; }
+.tour-balao h2 { margin: 0; font-size: 16px; }
+.tour-passo { white-space: nowrap; }
+.tour-balao p { margin: 6px 0 12px; line-height: 1.45; }
+.tour-botoes { display: flex; align-items: center; gap: 8px; }
+.tour-espaco { flex: 1; }
+@media (max-width: 720px) { .tour-balao { left: 10px !important; width: calc(100vw - 20px); } }

@@ -229,7 +229,9 @@
       st.gOculta = false; st.gBase = 0;
       try { const g = JSON.parse(ler('fila.gOculta.' + st.email) || 'null'); if (g) { st.gOculta = !!g.oculta; st.gBase = Number(g.base) || 0; } } catch (e) { /* sem registro: aberta */ }
       st.estado = 'ok'; render();
-      if (window.PAINEL.abrirQuadro) window.PAINEL.abrirQuadro(true); // quadro de avisos "Regras da fila" (quadro-ui.js)
+      // tour "Como usar" na 1ª entrada (tour-ui.js) e, depois dele, o quadro de avisos "Regras da fila" (quadro-ui.js)
+      const quadro = () => { if (window.PAINEL.abrirQuadro) window.PAINEL.abrirQuadro(true); };
+      if (window.PAINEL.iniciarTour) window.PAINEL.iniciarTour(true, quadro); else quadro();
     } catch (e) {
       console.error(e);
       st.estado = 'erro'; st.erro = 'Não foi possível carregar o painel agora.'; render();
@@ -417,7 +419,7 @@
   }
 
   async function atualizar() {
-    if (st.estado !== 'ok' || document.hidden || st.gravando || st.modal || st.anotando || st.devolvendo || (st.emails && (st.emails.modal || st.emails.anotando))) return;
+    if (st.estado !== 'ok' || document.hidden || st.gravando || st.tour || st.modal || st.anotando || st.devolvendo || (st.emails && (st.emails.modal || st.emails.anotando))) return;
     try { await carregar(); render(); } catch (e) { console.error(e); }
   }
 
@@ -1055,7 +1057,7 @@
       <button type="button" class="tile" data-acao="ir" data-tipo="normal" data-balao="Ir para esta lista" aria-description="Ir para esta lista"><span>Na fila</span><b>${conta('normal')}</b></button>
       <div class="tile concluido"><span>Concluídos</span><b>${concluidos}</b></div>
     </div>
-    <p class="atualizacao">Lista do PJe: ${ultimaLista ? dataHoraBR(ultimaLista) : 'ainda não enviada'}${st.jd && st.jd.em ? ` · JD: ${dataHoraBR(st.jd.em)}` : ''}${st.pje1 && st.pje1.em ? ` · PJE1: ${dataHoraBR(st.pje1.em)}` : ''} · Clique no número para copiar.${window.PAINEL.botaoQuadro ? ' ' + window.PAINEL.botaoQuadro() : ''}</p>
+    <p class="atualizacao">Lista do PJe: ${ultimaLista ? dataHoraBR(ultimaLista) : 'ainda não enviada'}${st.jd && st.jd.em ? ` · JD: ${dataHoraBR(st.jd.em)}` : ''}${st.pje1 && st.pje1.em ? ` · PJE1: ${dataHoraBR(st.pje1.em)}` : ''} · Clique no número para copiar.${window.PAINEL.botaoQuadro ? ' ' + window.PAINEL.botaoQuadro() : ''}${window.PAINEL.botaoTour ? ' ' + window.PAINEL.botaoTour() : ''}</p>
     ${faixaMag}
     <div class="filtros">
       <input type="search" id="busca" placeholder="Buscar por número, classe, tarefa ou anotação" value="${esc(f.busca)}" aria-label="Buscar">
