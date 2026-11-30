@@ -1,7 +1,7 @@
 /* Fila de Trabalho da Vara: comunicado instantâneo do Gestor a pessoas escolhidas.
    O Gestor escreve o comunicado no Painel do Gestor → Configurações e marca as pessoas. Cada destinatário recebe o INSERT pelo
    Supabase Realtime (canal "comunicados", respeitando a RLS de sql/comunicados.sql) e vê o aviso na hora. Quem não estava com o
-   painel aberto vê os pendentes ao entrar (carregarComunicados, chamado por carregar()). "Entendi" grava a leitura em
+   painel aberto vê os pendentes ao entrar (carregarComunicados, chamado por carregar()). "Ciente" grava a leitura em
    comunicados_leituras. O aviso é um overlay próprio (não usa #modal), para o atualizar de 60 s não o fechar. */
 (function () {
   'use strict';
@@ -89,7 +89,7 @@
         <p class="small muted">Enviado em ${esc(P.dataHoraBR(ms(atual.criado_em)))}${total > 1 ? ' · ' + total + ' comunicados na fila' : ''}</p>
         <p id="com-texto" class="com-texto">${esc(atual.texto)}</p>
       </div>
-      <div class="com-rodape"><button type="button" class="btn primario" data-comacao="entendi">Entendi</button></div>
+      <div class="com-rodape"><button type="button" class="btn primario" data-comacao="entendi">Ciente</button></div>
     </div></div>`;
     const b = el.querySelector('[data-comacao="entendi"]'); if (b) b.focus();
   }
@@ -126,7 +126,7 @@
     }).join('') : '<p class="small muted">Nenhum comunicado enviado ainda.</p>';
     return `<section class="painel largo" id="painel-comunicado">
       <h2>Comunicado instantâneo</h2>
-      <p>Escolha as pessoas e escreva o comunicado. Ele aparece na hora na tela de quem estiver com o painel aberto; quem não estiver vê ao entrar. Cada pessoa confirma com “Entendi”, e a confirmação aparece aqui.</p>
+      <p>Escolha as pessoas e escreva o comunicado. Ele aparece na hora na tela de quem estiver com o painel aberto; quem não estiver vê ao entrar. Cada pessoa confirma com “Ciente”, e a confirmação aparece aqui.</p>
       <div class="com-escolha" role="group" aria-label="Pessoas que recebem">${lista}</div>
       <div class="linha-botoes">
         <button class="btn discreto" type="button" data-comacao="marcar-todos">Marcar todos</button>
