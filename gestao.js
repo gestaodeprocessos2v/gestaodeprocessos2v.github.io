@@ -356,7 +356,7 @@
     if (!pessoasDoDestino(setor).includes(responsavel)) { toast('Esse responsável não atende o setor escolhido.'); return; }
     try {
       const { error } = await st.sb.from('urgencias').insert({
-        numero, responsavel, origem: 'gestor', motivo: $('#urg-motivo').value.trim() || null, item: setor === DIRETORIA ? {} : { s: setor }, criada_por: st.email,
+        numero, responsavel, origem: 'gestor', motivo: $('#urg-motivo').value.trim() || null, item: Object.assign(await P.dadosForaDasFilas(numero), setor === DIRETORIA ? {} : { s: setor }), criada_por: st.email,
       });
       if (error) { if (error.code === '23505') { toast('Esse processo já está como urgência aberta para essa pessoa.'); return; } throw error; }
       st.novaUrgencia = { setor }; toast('Urgência incluída para ' + nomeDe(responsavel) + '.');

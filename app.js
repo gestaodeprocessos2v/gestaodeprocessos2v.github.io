@@ -237,6 +237,41 @@
     }
   }
 
+  // Dados do processo nas filas de todos (cargo judicial, classe, tarefa, chegada e sigilo), pelo número; a entrada de chegada
+  // mais antiga, como na fila. Usado para completar as urgências incluídas pelo número.
+  function mapaDadosFilas() {
+    const m = new Map();
+    for (const r of st.filas || []) for (const it of r.itens || []) {
+      if (!it || !it.n) continue;
+      const k = R.soDigitos(it.n), ja = m.get(k);
+      if (ja && !(it.ch != null && (ja.ch == null || it.ch < ja.ch))) continue;
+      const o = {};
+      for (const c of ['c', 't', 'cg', 'ch']) if (it[c] != null && it[c] !== '') o[c] = it[c];
+      if (it.sg) o.sg = true;
+      m.set(k, o);
+    }
+    return m;
+  }
+  // Na inclusão de urgência pelo número: se o processo não está em nenhuma fila, procura nos processos de fora das filas
+  // (fora_vara.parados, gravado no envio do PJe+R) e devolve { fv: {...} } para guardar no item; senão, {}.
+  async function dadosForaDasFilas(numero) {
+    const k = R.soDigitos(numero);
+    if (mapaDadosFilas().has(k)) return {};
+    try {
+      const { data, error } = await st.sb.from('fora_vara').select('parados').eq('id', 1).maybeSingle();
+      if (error) throw error;
+      const achados = ((data && data.parados) || []).filter(x => x && R.soDigitos(x.n) === k);
+      if (!achados.length) return {};
+      const x = achados.reduce((a, b) => (b.ch != null && (a.ch == null || b.ch < a.ch) ? b : a));
+      const fv = {};
+      for (const c of ['c', 't', 'ch']) if (x[c] != null && x[c] !== '') fv[c] = x[c];
+      if (x.sg) fv.sg = true;
+      const mag = (x.m && MAGISTRADOS.find(z => z[0] === x.m)) || null;
+      if (mag) fv.cg = x.m === 'T' ? 'Juiz Federal Titular' : 'Juiz Federal Substituto';
+      return Object.keys(fv).length ? { fv } : {};
+    } catch (e) { console.warn('Não consegui procurar o processo fora das filas.', e); return {}; }
+  }
+
   // Avisos ao entrar, um de cada vez: o tour "Como usar" na 1ª entrada (tour-ui.js), depois o quadro "Regras da fila"
   // (quadro-ui.js) e, se nenhum dos dois abriu, a dica do dia (dicas-ui.js). Só roda uma vez por login.
   function abrirAvisosEntrada() {
@@ -391,10 +426,18 @@
     // Dica do dia (dicas-ui.js): lista escrita pelo Gestor, na ordem em que aparece.
     st.dicas = porChave.dicas && porChave.dicas.valor && Array.isArray(porChave.dicas.valor.lista) ? porChave.dicas.valor.lista.filter(d => d && d.id && String(d.texto || '').trim()) : [];
     st.filas = filas;
-    st.urgencias = urg.map(r => ({
-      id: r.id, numero: r.numero, responsavel: r.responsavel, via: r.origem, remetente: r.remetente, de: r.remetente, motivo: r.motivo || '',
-      item: r.item || {}, criadaEm: ms(r.criada_em), criadaPor: r.criada_por, concluidaEm: ms(r.concluida_em), concluidaPor: r.concluida_por,
-    }));
+    // extra: cargo judicial, classe e tarefa do processo, para a urgência incluída pelo número (que grava só número e setor)
+    // mostrar a letra T/S mesmo quando o processo não está na lista de quem a recebe. Vem das filas de todos e, se não estiver
+    // em nenhuma, do que foi guardado ao incluir (item.fv, tirado de fora_vara). Os dados da própria lista e do item valem mais.
+    const dadosFilas = mapaDadosFilas();
+    st.urgencias = urg.map(r => {
+      const item = r.item || {};
+      return {
+        id: r.id, numero: r.numero, responsavel: r.responsavel, via: r.origem, remetente: r.remetente, de: r.remetente, motivo: r.motivo || '',
+        item, extra: dadosFilas.get(R.soDigitos(r.numero)) || item.fv || null,
+        criadaEm: ms(r.criada_em), criadaPor: r.criada_por, concluidaEm: ms(r.concluida_em), concluidaPor: r.concluida_por,
+      };
+    });
     st.devolucoes = dev.map(r => ({ id: r.id, item: r.item, de: r.de, para: r.para, motivo: r.motivo || '', em: ms(r.em), concluidaEm: ms(r.concluida_em) }));
     st.marcas = {};
     for (const m of marcas) (st.marcas[m.pessoa] = st.marcas[m.pessoa] || {})[m.chave] = { em: ms(m.em), dev: !!m.devolvido, item: m.item || null, desfeito: !!m.desfeito, por: m.concluida_por || null };
@@ -773,7 +816,9 @@
   const magOffDe = f => f.magOff || (f.magOff = magPadrao(f));
   const noPadraoMag = f => { const off = magOffDe(f), pad = magPadrao(f); return off.length === pad.length && off.every(l => pad.includes(l)); };
   // Sem informação de magistrado (letra vazia) só aparece com os dois botões ligados.
-  const magPassa = (f, letra) => { const off = magOffDe(f); return !off.length || (!!letra && !off.includes(letra)); };
+  // Processo sem cargo judicial no PJe (sem letra T/S): aparece sempre, salvo com os dois botões desligados. Até 30/11/2026 ele
+  // sumia sempre que só um estava ligado, e o padrão do dia da semana liga só um.
+  const magPassa = (f, letra) => { const off = magOffDe(f); return letra ? !off.includes(letra) : off.length < MAGISTRADOS.length; };
   const alternarMag = (f, letra) => { const off = magOffDe(f); f.magOff = off.includes(letra) ? off.filter(x => x !== letra) : [...off, letra]; };
   // Letra colada ao fim do número; o cargo por extenso só no balão. Fica fora do data-n: copiar leva só o número.
   const letraMagHTML = letra => { const m = MAGISTRADOS.find(x => x[0] === letra); return m ? `<span class="mag" data-balao="${esc(m[2])}">${letra}</span>` : ''; };
@@ -1141,7 +1186,7 @@
     if (setor !== GESTOR_ID && !R.pessoasDoSetor(setor, st.config || {}).includes(responsavel)) { toast('Esse responsável não atende o setor escolhido.'); return; }
     const { error } = await st.sb.from('urgencias').insert({
       numero, responsavel, origem: 'envio', remetente: st.pessoa, motivo: (u.motivo || '').trim() || null,
-      item: setor === GESTOR_ID ? {} : { s: setor }, criada_por: st.email,
+      item: Object.assign(await dadosForaDasFilas(numero), setor === GESTOR_ID ? {} : { s: setor }), criada_por: st.email,
     });
     if (error) { if (error.code === '23505') { toast('Esse processo já está como urgência aberta para essa pessoa.'); return; } throw error; }
     st.novaUrgDir = { numero: '', setor, responsavel: '', motivo: '' };
@@ -1627,7 +1672,7 @@
     st.sb.auth.onAuthStateChange((evento) => {
       if (evento === 'SIGNED_OUT' && st.estado === 'ok') setTimeout(() => { reiniciarEstado(); st.estado = 'login'; render(); }, 0);
     });
-    Object.assign(window.PAINEL, { render, abrirAvisosEntrada, COM_FILA, irParaArea, areasPermitidas, toast, esc, ms, iso, dataBR, dataHoraBR, falha, todas, carregar, carregarPJE1, atualizar, baixarPlanilha, textoMagistrados, BALAO_PLANILHA, pessoas, nomes, nomeDe, tipoDe, opcoesPessoas, opcoesTipo, filaDe, guardar, ler, htmlGestorFila, ehEspecial, PERFIS_METAS, PERFIS_PRODUTIVIDADE, podeVerProd, PERFIS_EMAILS, PERFIS_PARADOS, PERFIS_INSPECAO, prazosRetorno, anotadosDe, marcasVigentesTodas, numeroHTML, MAGISTRADOS, magDoCargo, magPadrao, magOffDe, noPadraoMag, magPassa, alternarMag, letraMagHTML, faixaMagHTML });
+    Object.assign(window.PAINEL, { render, abrirAvisosEntrada, dadosForaDasFilas, COM_FILA, irParaArea, areasPermitidas, toast, esc, ms, iso, dataBR, dataHoraBR, falha, todas, carregar, carregarPJE1, atualizar, baixarPlanilha, textoMagistrados, BALAO_PLANILHA, pessoas, nomes, nomeDe, tipoDe, opcoesPessoas, opcoesTipo, filaDe, guardar, ler, htmlGestorFila, ehEspecial, PERFIS_METAS, PERFIS_PRODUTIVIDADE, podeVerProd, PERFIS_EMAILS, PERFIS_PARADOS, PERFIS_INSPECAO, prazosRetorno, anotadosDe, marcasVigentesTodas, numeroHTML, MAGISTRADOS, magDoCargo, magPadrao, magOffDe, noPadraoMag, magPassa, alternarMag, letraMagHTML, faixaMagHTML });
     iniciarSessao();
   }
   iniciar();

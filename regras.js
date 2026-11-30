@@ -845,7 +845,8 @@
       const base = porNumero.get(k);
       if (base) usados.add(k);
       const f = x.fonte;
-      linhas.push(Object.assign({}, base || {}, f.item || {}, {
+      // extra: dados do processo achados fora da lista desta pessoa (urgência incluída pelo número); valem menos que a lista e o item.
+      linhas.push(Object.assign({}, f.extra || {}, base || {}, f.item || {}, {
         n: formatarCNJ(x.numero), origem: x.origem, via: f.via, tipo: x.tipo, id: f.id, motivo: f.motivo || '',
         de: f.de, por: f.criadaPor, criadaEm: x.em, chave: (x.origem === 'urgencia' ? 'u:' : 'd:') + f.id,
         concluido: !!f.concluidaEm, novo: (x.em || 0) > ultimaVisita,
