@@ -219,6 +219,7 @@
       st.ultimaVisita = visto || Date.now() - DIA;
       guardar('fila.visita.' + st.email, String(Date.now()));
       await carregar();
+      if (window.PAINEL.ligarComunicados) window.PAINEL.ligarComunicados();
       const abas = abasDisponiveis();
       const salva = ler('fila.aba.' + st.email);
       st.aba = abas.includes(salva) ? salva : abas[0];
@@ -457,6 +458,7 @@
     if (window.PAINEL.carregarMinutas) await window.PAINEL.carregarMinutas();
     if (window.PAINEL.carregarAnalises) await window.PAINEL.carregarAnalises();
     if (window.PAINEL.carregarRecomendacoes) await window.PAINEL.carregarRecomendacoes();
+    if (window.PAINEL.carregarComunicados) await window.PAINEL.carregarComunicados();
     if (!st.rascOutros) st.rascOutros = null;
     st.ver++;
   }

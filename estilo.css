@@ -746,6 +746,16 @@ p.atualizacao:has(.atalhos) { margin-bottom: 10px; }   /* espaço até o quadro 
 .qd-cartao.qd-recado h3 { color: var(--pri); font-size: 1rem; display: flex; align-items: center; gap: 6px; }
 .qd-cartao.qd-recado p.qd-recado { color: var(--ink); font-size: 15px; font-weight: 500; line-height: 1.5; }
 .qd-cartao.qd-recado.qd-destaque { border: 2px solid var(--novo); border-left: 5px solid var(--pri); }   /* recado novo: contorno de novidade sem perder a faixa âmbar */
+
+/* Comunicado instantâneo do Gestor (comunicados-ui.js). Só variáveis do tema: vale no claro e no escuro. */
+.modal.com-modal { width: min(100%, 560px); }
+.com-texto { white-space: pre-line; font-size: 15px; font-weight: 500; line-height: 1.5; color: var(--ink); margin: 0; }
+.com-rodape { display: flex; justify-content: flex-end; padding: 12px 16px; border-top: 1px solid var(--line); }
+.com-escolha { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 12px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); max-height: 220px; overflow-y: auto; }
+.com-pessoa { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.com-envio { border-top: 1px solid var(--line); padding: 8px 0; }
+.com-envio summary { cursor: pointer; }
+.com-envio .com-texto { margin: 6px 0; }
 .qd-cartao.qd-destaque { border: 2px solid var(--novo); }
 .qd-antes { display: block; color: var(--muted); font-size: 12.5px; text-decoration: line-through; }
 .qd-cartao .selo.novo { vertical-align: 1px; margin-left: 4px; }

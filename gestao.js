@@ -114,6 +114,7 @@
       ${opc(P.painelMinutasGestao)}`
       : st.abaGestor === 'gconfig' ? `
       ${opc(P.painelEquipeGestao)}
+      ${opc(P.painelComunicadoGestao)}
       ${painelResumo()}
       ${painelAcessosNegados()}
       ${painelManutencao()}
