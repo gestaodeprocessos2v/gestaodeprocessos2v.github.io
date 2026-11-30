@@ -712,8 +712,13 @@ td .jz-etq { white-space: normal; max-width: 22rem; }
 .jz-mag label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 
 /* Quadro de avisos "Regras da fila" (quadro-ui.js). Só variáveis do tema: vale no claro e no escuro. */
-.qd-botao, .dica-botao { font-size: 12.5px; padding: 0 6px; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
-.qd-botao:hover, .dica-botao:hover { color: var(--accent); }
+/* Atalhos da linha de atualização da Fila ("Regras da fila", "Como usar", "Dica do dia"): pílulas no desenho dos botões de
+   magistrado (.prod-chip), mais baixas e sem a bolinha (lá ela indica filtro ligado; aqui são só atalhos). */
+.atalhos { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 8px; vertical-align: middle; }
+.atalhos .btn.discreto { padding: 2px 10px; line-height: 18px; border-radius: 999px; border: 1px solid var(--line); background: var(--sunken); color: var(--muted); font-size: 12px; font-weight: 600; text-decoration: none; transition: background .12s, border-color .12s; }
+.atalhos .btn.discreto:hover { border-color: var(--accent); color: var(--ink); background: var(--sunken); }
+.atalhos .btn.discreto:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 560px) { .atalhos { display: flex; margin: 6px 0 0; } }   /* no celular, linha própria, alinhada à esquerda */
 .qd-num { display: inline-block; min-width: 18px; margin-left: 2px; padding: 0 5px; border-radius: 999px; background: var(--novo); color: var(--surface); font-size: 11px; line-height: 17px; text-align: center; text-decoration: none; }
 .modal.qd-modal { width: min(100%, 640px); display: flex; flex-direction: column; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); }
 .qd-modal h2 { display: flex; align-items: center; gap: 8px; }

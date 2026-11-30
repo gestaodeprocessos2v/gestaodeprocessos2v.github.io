@@ -249,6 +249,13 @@
     });
   }
 
+  // Atalhos "Regras da fila", "Como usar" e "Dica do dia", agrupados para quebrarem de linha juntos no celular.
+  function atalhosFila() {
+    const P = window.PAINEL;
+    const bs = [P.botaoQuadro, P.botaoTour, P.botaoDica].map(f => (f ? f() : '').trim()).filter(Boolean);
+    return bs.length ? ` <span class="atalhos">${bs.join('')}</span>` : '';
+  }
+
   function abasDisponiveis() {
     if (temFila()) return ['fila', 'geral'];
     if (st.perfil === 'eventual') return ['eventual', 'geral'];
@@ -1070,7 +1077,7 @@
       <button type="button" class="tile" data-acao="ir" data-tipo="normal" data-balao="Ir para esta lista" aria-description="Ir para esta lista"><span>Na fila</span><b>${conta('normal')}</b></button>
       <div class="tile concluido"><span>Concluídos</span><b>${concluidos}</b></div>
     </div>
-    <p class="atualizacao">Lista do PJe: ${ultimaLista ? dataHoraBR(ultimaLista) : 'ainda não enviada'}${st.jd && st.jd.em ? ` · JD: ${dataHoraBR(st.jd.em)}` : ''}${st.pje1 && st.pje1.em ? ` · PJE1: ${dataHoraBR(st.pje1.em)}` : ''} · Clique no número para copiar.${window.PAINEL.botaoQuadro ? ' ' + window.PAINEL.botaoQuadro() : ''}${window.PAINEL.botaoTour ? ' ' + window.PAINEL.botaoTour() : ''}${window.PAINEL.botaoDica ? window.PAINEL.botaoDica() : ''}</p>
+    <p class="atualizacao">Lista do PJe: ${ultimaLista ? dataHoraBR(ultimaLista) : 'ainda não enviada'}${st.jd && st.jd.em ? ` · JD: ${dataHoraBR(st.jd.em)}` : ''}${st.pje1 && st.pje1.em ? ` · PJE1: ${dataHoraBR(st.pje1.em)}` : ''} · Clique no número para copiar.${atalhosFila()}</p>
     ${faixaMag}
     <div class="filtros">
       <input type="search" id="busca" placeholder="Buscar por número, classe, tarefa ou anotação" value="${esc(f.busca)}" aria-label="Buscar">
