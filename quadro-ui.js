@@ -104,7 +104,7 @@
     } else {
       corpo = `<ul class="qd-lista">${lista.map(x => `<li class="${mudou(x, cmp) ? 'qd-mudou' : ''}">${esc(x.texto)}${selo(x, cmp)}${antes(x, cmp)}</li>`).join('')}</ul>`;
     }
-    return `<div class="qd-cartao qd-${secao}${destaque ? ' qd-destaque' : ''}"><h3>${esc(geral && secao === 'seus' ? 'Como os processos são divididos' : ROTULO[secao])}</h3>${corpo}</div>`;
+    return `<div class="qd-cartao qd-${secao}${destaque ? ' qd-destaque' : ''}"${secao === 'recado' ? ' role="note"' : ''}><h3>${secao === 'recado' ? '<span aria-hidden="true">📢</span> ' : ''}${esc(geral && secao === 'seus' ? 'Como os processos são divididos' : ROTULO[secao])}</h3>${corpo}</div>`;
   }
 
   function desenhar() {

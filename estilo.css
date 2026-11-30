@@ -742,7 +742,10 @@ p.atualizacao:has(.atalhos) { margin-bottom: 10px; }   /* espaço até o quadro 
 .qd-urgente h3 { color: var(--urg); }
 .qd-prioritaria h3 { color: var(--pri); }
 .qd-recado { white-space: pre-line; }
-.qd-cartao.qd-recado { background: var(--sunken); }
+.qd-cartao.qd-recado { background: var(--pri-bg); border: 1px solid color-mix(in srgb, var(--pri) 45%, transparent); border-left: 5px solid var(--pri); padding: 12px 14px; }   /* recado do Gestor: sempre em destaque (pedido do Alberto, 30/11/2026) */
+.qd-cartao.qd-recado h3 { color: var(--pri); font-size: 1rem; display: flex; align-items: center; gap: 6px; }
+.qd-cartao.qd-recado p.qd-recado { color: var(--ink); font-size: 15px; font-weight: 500; line-height: 1.5; }
+.qd-cartao.qd-recado.qd-destaque { border: 2px solid var(--novo); border-left: 5px solid var(--pri); }   /* recado novo: contorno de novidade sem perder a faixa âmbar */
 .qd-cartao.qd-destaque { border: 2px solid var(--novo); }
 .qd-antes { display: block; color: var(--muted); font-size: 12.5px; text-decoration: line-through; }
 .qd-cartao .selo.novo { vertical-align: 1px; margin-left: 4px; }
