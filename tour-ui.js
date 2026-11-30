@@ -109,7 +109,7 @@
       <div class="tour-balao" role="dialog" aria-modal="true" aria-labelledby="tour-tit" aria-describedby="tour-txt">
         <div class="tour-area small muted"></div><div class="tour-cab"><h2 id="tour-tit"></h2><span class="tour-passo small muted"></span></div>
         <p id="tour-txt"></p>
-        <div class="tour-botoes"><button type="button" class="btn discreto" data-tour="pular">Pular</button><span class="tour-espaco"></span><button type="button" class="btn" data-tour="voltar">Voltar</button><button type="button" class="btn primario" data-tour="proximo">Próximo</button></div>
+        <div class="tour-botoes"><button type="button" class="btn discreto" data-tour="pular">Fechar</button><span class="tour-espaco"></span><button type="button" class="btn" data-tour="voltar">Voltar</button><button type="button" class="btn primario" data-tour="proximo">Próximo</button></div>
       </div>`;
     document.body.append(d);
     T.el = d;
