@@ -17,7 +17,11 @@
   // Estado da janela: ultima/ocultar vêm do banco; aberto/i são da tela.
   const E = () => st.dica || (st.dica = { lido: false, ultima: null, ocultar: false, aberto: false, i: 0, inicio: 0, avanco: 0 });
   const lista = () => st.dicas || [];
-  const podeVer = () => !st.verComo && (P.COM_FILA || []).concat('eventual').includes(st.perfil);
+  // Abre sozinha só para quem tem fila e para o Servidor eventual (nunca no "Ver a fila como…"). O Gestor não recebe a dica
+  // ao entrar, mas abre as dicas pelo botão, para conferir o que a equipe vê (grava só na linha dele em preferencias).
+  const recebe = () => !st.verComo && (P.COM_FILA || []).concat('eventual').includes(st.perfil);
+  const ehGestor = () => st.perfil === 'gestor';
+  const podeVer = () => recebe() || ehGestor();
 
   async function lerPreferencias() {
     const d = E();
@@ -46,7 +50,7 @@
 
   // Chamado pelos avisos de entrada (auto = true) e pelo botão. Devolve true se abriu.
   P.abrirDica = async function (auto) {
-    if (!podeVer() || !lista().length) return false;
+    if (!(auto ? recebe() : podeVer()) || !lista().length) return false;
     const d = E();
     if (!d.lido) await lerPreferencias();
     if (auto && d.ocultar) return false;
@@ -93,7 +97,7 @@
       <h2 id="dica-tit"><span aria-hidden="true">💡</span> Dica do dia<span class="dica-num small muted">${n > 1 ? `Dica ${d.i + 1} de ${n}` : ''}</span><button type="button" class="qd-x" data-dcacao="fechar" aria-label="Fechar">×</button></h2>
       <div class="corpo"><p id="dica-txt" class="dica-txt">${esc(dica.texto)}</p></div>
       <div class="qd-rodape">
-        <label class="qd-ocultar"><input type="checkbox" id="dica-ocultar"${d.ocultar ? ' checked' : ''}> Não mostrar dicas ao entrar</label>
+        ${ehGestor() ? '<span></span>' : `<label class="qd-ocultar"><input type="checkbox" id="dica-ocultar"${d.ocultar ? ' checked' : ''}> Não mostrar dicas ao entrar</label>`}
         <div class="qd-rodape-dir">
           ${n > 1 ? `<button type="button" class="btn" data-dcacao="anterior"${d.i === d.inicio ? ' hidden' : ''}>Anterior</button><button type="button" class="btn" data-dcacao="proxima">Próxima dica</button>` : ''}
           <button type="button" class="btn primario" data-dcacao="fechar">Fechar</button>
@@ -131,10 +135,11 @@
       </li>`).join('');
     return `<section class="painel largo" id="painel-dicas">
       <h2>Dicas do dia</h2>
-      <p>Uma dica abre ao entrar no painel para quem tem fila (Servidor, Estagiário, Residente e Diretor de Secretaria) e para o Servidor eventual, quando o tour “Como usar” e o quadro “Regras da fila” não abrem. As dicas seguem esta ordem: cada entrada mostra a seguinte à última que a pessoa viu e, no fim, recomeçam. Na janela, a pessoa passa para a próxima, volta à anterior ou desliga as dicas ao entrar; o botão “Dica do dia”, na Fila, abre as dicas quando ela quiser. Sem nenhuma dica, nada aparece.</p>
+      <p>Uma dica abre ao entrar no painel para quem tem fila (Servidor, Estagiário, Residente e Diretor de Secretaria) e para o Servidor eventual, quando o tour “Como usar” e o quadro “Regras da fila” não abrem. As dicas seguem esta ordem: cada entrada mostra a seguinte à última que a pessoa viu e, no fim, recomeçam. Na janela, a pessoa passa para a próxima, volta à anterior ou desliga as dicas ao entrar; o botão “Dica do dia”, na Fila, abre as dicas quando ela quiser. Sem nenhuma dica, nada aparece. Para você, as dicas não abrem sozinhas: use “Ver as dicas” (mostra as dicas já salvas) ou o botão “Dica do dia” da Fila.</p>
       ${r.length ? `<ol class="dica-lista">${linhas}</ol>` : '<p class="small muted">Nenhuma dica cadastrada.</p>'}
       <div class="linha-botoes">
         <button class="btn" type="button" data-dcacao="incluir">Incluir dica</button>
+        <button class="btn" type="button" data-dcacao="abrir"${lista().length ? '' : ' disabled'}>Ver as dicas</button>
         <button class="btn primario" type="button" data-dcacao="salvar"${mud && !st.gravando ? '' : ' disabled'}>Salvar dicas</button>
         ${mud ? '<button class="btn discreto" type="button" data-dcacao="descartar">Descartar alterações</button>' : ''}
         <span id="dica-estado" class="small ${mud ? 'alterado' : 'muted'}">${mud ? 'Alterações não salvas' : 'Tudo salvo'}</span>
