@@ -188,9 +188,10 @@
       anotando: null, confirmaNota: null, devolvendo: null, modal: null, importacao: null,
       area: 'fila', menuAreas: false, abaGestor: 'ginicio', abaMetas: 'visao', metas: { envios: [], pend: null, pendEnvio: null, carregando: false, erro: false }, metasImp: null,
       abaProd: 'resumo', prod: null, abaEmails: 'emsub', emails: null, ajuda: null, fParados: { setor: 'secretaria', servidor: '', limite: 120, todos: false, ordem: 'dias', dir: -1, magOff: null }, fInspecao: { lista: '', prio: '', setor: '', ordem: 'prio', dir: 1, limite: 300, magOff: null }, inspecao: null, abaInspecao: 'inslista', inspUrg: new Map(), inspUrgDe: undefined,
-      quadro: null, recadoQuadro: '',
+      quadro: null, recadoQuadro: '', dicas: [], dica: null, dicasRasc: null, avisosEntrada: false,
     });
     const mq = document.getElementById('modal-quadro'); if (mq) mq.innerHTML = '';
+    const md = document.getElementById('modal-dica'); if (md) md.innerHTML = '';
     // o padrão dos botões de magistrado depende de quem entra: quem entrar depois não herda o filtro do usuário anterior
     for (const k of Object.keys(st.vis)) st.vis[k].magOff = null;
     st.ver++;
@@ -229,13 +230,23 @@
       st.gOculta = false; st.gBase = 0;
       try { const g = JSON.parse(ler('fila.gOculta.' + st.email) || 'null'); if (g) { st.gOculta = !!g.oculta; st.gBase = Number(g.base) || 0; } } catch (e) { /* sem registro: aberta */ }
       st.estado = 'ok'; render();
-      // tour "Como usar" na 1ª entrada (tour-ui.js) e, depois dele, o quadro de avisos "Regras da fila" (quadro-ui.js)
-      const quadro = () => { if (window.PAINEL.abrirQuadro) window.PAINEL.abrirQuadro(true); };
-      if (window.PAINEL.iniciarTour) window.PAINEL.iniciarTour(true, quadro); else quadro();
+      abrirAvisosEntrada();
     } catch (e) {
       console.error(e);
       st.estado = 'erro'; st.erro = 'Não foi possível carregar o painel agora.'; render();
     }
+  }
+
+  // Avisos ao entrar, um de cada vez: o tour "Como usar" na 1ª entrada (tour-ui.js), depois o quadro "Regras da fila"
+  // (quadro-ui.js) e, se nenhum dos dois abriu, a dica do dia (dicas-ui.js). Só roda uma vez por login.
+  function abrirAvisosEntrada() {
+    const P = window.PAINEL;
+    if (st.avisosEntrada || !P.iniciarTour || !P.abrirQuadro || !P.abrirDica) return;   // os três arquivos ainda não carregaram: dicas-ui.js chama de novo
+    st.avisosEntrada = true;
+    P.iniciarTour(true, async abriuTour => {
+      const abriuQuadro = await P.abrirQuadro(true);
+      if (!abriuTour && !abriuQuadro) P.abrirDica(true);
+    });
   }
 
   function abasDisponiveis() {
@@ -370,6 +381,8 @@
     st.prazosDados = porChave.prazos_dados && porChave.prazos_dados.valor ? porChave.prazos_dados.valor : {};
     // Recado do Gestor no quadro de avisos (vazio = o quadro não mostra recado).
     st.recadoQuadro = porChave.recado && porChave.recado.valor ? String(porChave.recado.valor.texto || '') : '';
+    // Dica do dia (dicas-ui.js): lista escrita pelo Gestor, na ordem em que aparece.
+    st.dicas = porChave.dicas && porChave.dicas.valor && Array.isArray(porChave.dicas.valor.lista) ? porChave.dicas.valor.lista.filter(d => d && d.id && String(d.texto || '').trim()) : [];
     st.filas = filas;
     st.urgencias = urg.map(r => ({
       id: r.id, numero: r.numero, responsavel: r.responsavel, via: r.origem, remetente: r.remetente, de: r.remetente, motivo: r.motivo || '',
@@ -1057,7 +1070,7 @@
       <button type="button" class="tile" data-acao="ir" data-tipo="normal" data-balao="Ir para esta lista" aria-description="Ir para esta lista"><span>Na fila</span><b>${conta('normal')}</b></button>
       <div class="tile concluido"><span>Concluídos</span><b>${concluidos}</b></div>
     </div>
-    <p class="atualizacao">Lista do PJe: ${ultimaLista ? dataHoraBR(ultimaLista) : 'ainda não enviada'}${st.jd && st.jd.em ? ` · JD: ${dataHoraBR(st.jd.em)}` : ''}${st.pje1 && st.pje1.em ? ` · PJE1: ${dataHoraBR(st.pje1.em)}` : ''} · Clique no número para copiar.${window.PAINEL.botaoQuadro ? ' ' + window.PAINEL.botaoQuadro() : ''}${window.PAINEL.botaoTour ? ' ' + window.PAINEL.botaoTour() : ''}</p>
+    <p class="atualizacao">Lista do PJe: ${ultimaLista ? dataHoraBR(ultimaLista) : 'ainda não enviada'}${st.jd && st.jd.em ? ` · JD: ${dataHoraBR(st.jd.em)}` : ''}${st.pje1 && st.pje1.em ? ` · PJE1: ${dataHoraBR(st.pje1.em)}` : ''} · Clique no número para copiar.${window.PAINEL.botaoQuadro ? ' ' + window.PAINEL.botaoQuadro() : ''}${window.PAINEL.botaoTour ? ' ' + window.PAINEL.botaoTour() : ''}${window.PAINEL.botaoDica ? window.PAINEL.botaoDica() : ''}</p>
     ${faixaMag}
     <div class="filtros">
       <input type="search" id="busca" placeholder="Buscar por número, classe, tarefa ou anotação" value="${esc(f.busca)}" aria-label="Buscar">
@@ -1607,7 +1620,7 @@
     st.sb.auth.onAuthStateChange((evento) => {
       if (evento === 'SIGNED_OUT' && st.estado === 'ok') setTimeout(() => { reiniciarEstado(); st.estado = 'login'; render(); }, 0);
     });
-    Object.assign(window.PAINEL, { render, irParaArea, areasPermitidas, toast, esc, ms, iso, dataBR, dataHoraBR, falha, todas, carregar, carregarPJE1, atualizar, baixarPlanilha, textoMagistrados, BALAO_PLANILHA, pessoas, nomes, nomeDe, tipoDe, opcoesPessoas, opcoesTipo, filaDe, guardar, ler, htmlGestorFila, ehEspecial, PERFIS_METAS, PERFIS_PRODUTIVIDADE, podeVerProd, PERFIS_EMAILS, PERFIS_PARADOS, PERFIS_INSPECAO, prazosRetorno, anotadosDe, marcasVigentesTodas, numeroHTML, MAGISTRADOS, magDoCargo, magPadrao, magOffDe, noPadraoMag, magPassa, alternarMag, letraMagHTML, faixaMagHTML });
+    Object.assign(window.PAINEL, { render, abrirAvisosEntrada, COM_FILA, irParaArea, areasPermitidas, toast, esc, ms, iso, dataBR, dataHoraBR, falha, todas, carregar, carregarPJE1, atualizar, baixarPlanilha, textoMagistrados, BALAO_PLANILHA, pessoas, nomes, nomeDe, tipoDe, opcoesPessoas, opcoesTipo, filaDe, guardar, ler, htmlGestorFila, ehEspecial, PERFIS_METAS, PERFIS_PRODUTIVIDADE, podeVerProd, PERFIS_EMAILS, PERFIS_PARADOS, PERFIS_INSPECAO, prazosRetorno, anotadosDe, marcasVigentesTodas, numeroHTML, MAGISTRADOS, magDoCargo, magPadrao, magOffDe, noPadraoMag, magPassa, alternarMag, letraMagHTML, faixaMagHTML });
     iniciarSessao();
   }
   iniciar();

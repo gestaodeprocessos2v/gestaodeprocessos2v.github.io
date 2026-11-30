@@ -57,6 +57,7 @@
     { area: 'ajuda', alvos: ['#v-ajuda .aj-menu, #v-ajuda .aj-barra-cel'], tit: 'Lista de guias', txt: 'Todos os guias, por categoria. No celular, fica no botão “Guias”.' },
 
     { alvos: ['#marca-nome'], tit: 'No celular', txt: 'O painel também funciona no celular: abra o mesmo endereço no navegador do telefone e entre com a mesma conta Google.' },
+    { alvos: ['.dica-botao'], tit: 'Dica do dia', txt: 'Ao entrar, quando não há outro aviso, aparece uma dica sobre o trabalho na vara. Para ler as dicas quando quiser, clique aqui.' },
     { alvos: ['.qd-botao'], tit: 'Rever as regras da fila', txt: 'O quadro “Regras da fila” explica como os processos chegam até você. Para lê-lo de novo quando quiser, clique aqui.' },
     { alvos: ['.tour-botao'], tit: 'Rever este passeio', txt: 'Para ver estas explicações de novo, clique em “Como usar”.' },
   ];
@@ -223,7 +224,7 @@
     const pode = P.areasPermitidas ? P.areasPermitidas() : ['fila'];
     // Passos da área atual: conferidos já. Os das outras áreas, só quando chegar a vez (a tela delas ainda não existe).
     T.passos = ROTEIRO.filter(p => areaDe(p) === st.area ? elementos(p).length > 0 : areaDe(p) !== 'fila' && pode.includes(areaDe(p)));
-    if (!T.passos.length) { if (depois) depois(); return; }
+    if (!T.passos.length) { if (depois) depois(false); return; }
     T.origem = { area: st.area, abas: Object.fromEntries(Object.values(CHAVE_ABA).map(k => [k, st[k]])) };
     T.ativo = true; st.tour = true; T.atual = []; T.depois = depois || null;
     montar();
@@ -242,7 +243,7 @@
     }
     gravarVisto();
     const d = T.depois; T.depois = null;
-    if (d) d();
+    if (d) d(true);   // true: o tour foi mostrado (a dica do dia não abre nesta entrada)
     const bt = document.querySelector('.tour-botao'); if (bt) bt.focus({ preventScroll: true });
   }
   function ir(delta) {
@@ -252,11 +253,11 @@
     irPasso(j, delta);
   }
 
-  // Chamado depois do login (auto = true; "depois" abre o quadro "Regras da fila") e pelo botão "Como usar".
+  // Chamado depois do login (auto = true; "depois(abriu)" segue para o quadro "Regras da fila" e a dica do dia) e pelo botão "Como usar".
   P.iniciarTour = async function (auto, depois) {
     if (auto) {
       const fora = st.perfil === 'gestor' || st.verComo || st.area !== 'fila';
-      if (fora || await lerVisto()) { if (depois) depois(); return; }
+      if (fora || await lerVisto()) { if (depois) depois(false); return; }
     }
     abrir(depois);
   };

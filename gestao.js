@@ -120,6 +120,7 @@
       ${painelTarefas()}
       ${painelEtiquetasPrioridade()}
       ${opc(P.painelQuadroGestao)}
+      ${opc(P.painelDicasGestao)}
       ${painelConfig()}`
       : `
       ${P.htmlGestorFila()}

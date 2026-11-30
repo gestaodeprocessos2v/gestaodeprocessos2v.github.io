@@ -50,16 +50,18 @@
   }
 
   // Chamado depois do login (auto) e pelo botão.
+  // Devolve true se o quadro abriu (sem ele, a dica do dia pode abrir ao entrar).
   P.abrirQuadro = async function (auto) {
-    if (!st.config) return;
+    if (!st.config) return false;
     const q = E();
     if (auto) {
-      if (st.perfil === 'gestor') return;
+      if (st.perfil === 'gestor') return false;
       if (!q.lido) await lerPreferencias();
-      if (q.ocultar && novidades().total === 0) return;
+      if (q.ocultar && novidades().total === 0) return false;
     }
     q.aberto = true; q.todos = false;
     desenhar();
+    return true;
   };
 
   function fechar() {
@@ -188,10 +190,5 @@
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && E().aberto) fechar(); });
 
-  // O login pode terminar antes de este arquivo carregar (sessão já guardada e dados rápidos): abre aqui e redesenha a Fila com o botão.
-  // O tour "Como usar" (tour-ui.js, carregado antes) vem primeiro na 1ª entrada; o quadro abre quando ele termina.
-  if (st.estado === 'ok' && !st.quadro) {
-    if (P.iniciarTour) P.iniciarTour(true, () => P.abrirQuadro(true)); else P.abrirQuadro(true);
-    P.render();
-  }
+  // Se o login terminar antes de os arquivos carregarem, quem abre os avisos de entrada é dicas-ui.js (o último dos três).
 })();

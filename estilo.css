@@ -712,8 +712,8 @@ td .jz-etq { white-space: normal; max-width: 22rem; }
 .jz-mag label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 
 /* Quadro de avisos "Regras da fila" (quadro-ui.js). Só variáveis do tema: vale no claro e no escuro. */
-.qd-botao { font-size: 12.5px; padding: 0 6px; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
-.qd-botao:hover { color: var(--accent); }
+.qd-botao, .dica-botao { font-size: 12.5px; padding: 0 6px; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.qd-botao:hover, .dica-botao:hover { color: var(--accent); }
 .qd-num { display: inline-block; min-width: 18px; margin-left: 2px; padding: 0 5px; border-radius: 999px; background: var(--novo); color: var(--surface); font-size: 11px; line-height: 17px; text-align: center; text-decoration: none; }
 .modal.qd-modal { width: min(100%, 640px); display: flex; flex-direction: column; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); }
 .qd-modal h2 { display: flex; align-items: center; gap: 8px; }
@@ -748,10 +748,22 @@ td .jz-etq { white-space: normal; max-width: 22rem; }
 .qd-rodape { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--sunken); }
 .qd-rodape-dir { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-left: auto; }
 .qd-ocultar { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+/* Dica do dia (dicas-ui.js): janela no modelo do quadro "Regras da fila"; cadastro em Painel do Gestor → Configurações. */
+.modal.dica-modal { width: min(100%, 520px); }
+.dica-num { margin-left: 4px; font-weight: 500; }
+.dica-txt { white-space: pre-line; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.dica-lista { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dica-item { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+.dica-ordem { min-width: 1.5em; padding-top: 8px; text-align: right; }
+.dica-item textarea { flex: 1 1 260px; min-width: 0; }
+.dica-acoes { display: flex; gap: 4px; flex-wrap: wrap; }
 @media (max-width: 560px) {
   .modal-fundo:has(.qd-modal) { padding: 0; }
   .modal.qd-modal { width: 100%; max-height: 100dvh; height: 100dvh; border-radius: 0; }
   .qd-rodape-dir { width: 100%; justify-content: space-between; }
+  /* a dica é curta: no celular fica como janela no meio da tela, não ocupa a tela toda como o quadro */
+  .modal-fundo:has(.dica-modal) { padding: 12px; }
+  .modal.qd-modal.dica-modal { height: auto; max-height: calc(100dvh - 24px); border-radius: var(--r); }
 }
 
 /* Área Rotinas com IA (rotinas-ui.js) */
