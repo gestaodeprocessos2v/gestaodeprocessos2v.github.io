@@ -447,6 +447,7 @@ button.tile:focus-visible { outline: 2px solid currentColor; outline-offset: 2px
 [data-balao]:hover::after, [data-balao]:focus-visible::after { display: block; opacity: 1; visibility: visible; }
 @starting-style { [data-balao]:hover::after, [data-balao]:focus-visible::after { opacity: 0; } }
 [data-balao]:has([data-balao]:hover)::after { display: none; opacity: 0; visibility: hidden; }
+.tile[data-balao]::after { bottom: auto; top: calc(100% + 6px); }   /* cards do resumo ficam logo abaixo da barra verde fixa: o balão abre para baixo, senão some atrás dela */
 
 /* Metas CNJ */
 .metas-topo { margin-top: 18px; }
