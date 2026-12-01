@@ -1,5 +1,5 @@
 /* Fila de Trabalho da Vara: comunicado instantâneo do Gestor a pessoas escolhidas.
-   O Gestor escreve o comunicado no Painel do Gestor → Configurações e marca as pessoas. Cada destinatário recebe o INSERT pelo
+   O Gestor escreve o comunicado no Painel do Gestor → Início e marca as pessoas. Cada destinatário recebe o INSERT pelo
    Supabase Realtime (canal "comunicados", respeitando a RLS de sql/comunicados.sql) e vê o aviso na hora. Quem não estava com o
    painel aberto vê os pendentes ao entrar (carregarComunicados, chamado por carregar()). "Ciente" grava a leitura em
    comunicados_leituras. O aviso é um overlay próprio (não usa #modal), para o atualizar de 60 s não o fechar. */
@@ -110,7 +110,7 @@
     c.gravando = false;
   }
 
-  // ---------- envio (Gestor, Painel do Gestor → Configurações) ----------
+  // ---------- envio (Gestor, Painel do Gestor → Início) ----------
   P.painelComunicadoGestao = function () {
     const c = C();
     const pessoas = P.pessoas().slice().sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));

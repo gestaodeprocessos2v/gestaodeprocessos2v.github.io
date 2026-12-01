@@ -138,7 +138,7 @@
     if (b && !el.contains(document.activeElement)) b.focus();
   }
 
-  // ---------- recado (aba Gestão) ----------
+  // ---------- recado (Painel do Gestor → Início) ----------
   P.painelQuadroGestao = function () {
     const q = E();
     const atual = st.recadoQuadro || '';

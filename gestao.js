@@ -114,18 +114,18 @@
       ${opc(P.painelMinutasGestao)}`
       : st.abaGestor === 'gconfig' ? `
       ${opc(P.painelEquipeGestao)}
-      ${opc(P.painelComunicadoGestao)}
       ${painelResumo()}
       ${painelAcessosNegados()}
       ${painelManutencao()}
       ${painelTarefas()}
       ${painelEtiquetasPrioridade()}
-      ${opc(P.painelQuadroGestao)}
       ${opc(P.painelDicasGestao)}
       ${painelConfig()}`
       : `
       ${P.htmlGestorFila()}
       ${painelUrgenciasResumo()}
+      ${opc(P.painelComunicadoGestao)}
+      ${opc(P.painelQuadroGestao)}
       ${painelSituacaoDados()}
       ${painelUrgencia()}`;
     v.innerHTML = `<div class="paineis">${corpo}</div>`;
