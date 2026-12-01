@@ -113,10 +113,9 @@
   const TIPOS_QUE_LEEM = ['servidor', 'estagiario', 'residente'];
   function filasPorNumero() {
     const mapa = new Map();
-    // Fila de setor compartilhado: os membros são servidores, que leem a minuta.
-    const ids = [R.GESTOR_ID, ...pessoas().map(p => p.id), ...(P.idsSetores ? P.idsSetores() : [])];
+    const ids = [R.GESTOR_ID, ...pessoas().map(p => p.id)];
     for (const id of ids) {
-      const ve = id === R.GESTOR_ID || R.ehIdSetor(id) || TIPOS_QUE_LEEM.includes((pessoas().find(p => p.id === id) || {}).tipo);
+      const ve = id === R.GESTOR_ID || TIPOS_QUE_LEEM.includes((pessoas().find(p => p.id === id) || {}).tipo);
       for (const l of filaDe(id)) {
         const n = digitos(l.n), lista = mapa.get(n) || mapa.set(n, []).get(n);
         if (!lista.some(x => x.id === id)) lista.push({ id, ve });

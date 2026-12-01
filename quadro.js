@@ -20,8 +20,12 @@
     const comp = SETORES.map(s => s[0]).filter(id => { const s = ((geral && geral.setores) || {})[id]; return s && s.modo === 'compartilhado' && membrosDe(geral, s).includes(pessoa); });
     return [...new Set([...proprios, ...comp])];
   };
-  // Membros de um setor compartilhado: os marcados que ainda estão cadastrados, na ordem de "Pessoas com fila".
-  const membrosDe = (geral, s) => { const m = new Set((s && s.pessoas) || []); return ((geral && geral.pessoas) || []).filter(p => p && m.has(p.id)).map(p => p.id); };
+  // Grupo de um setor "Um responsável (compartilhado)": o responsável e quem compartilha (só os cadastrados); igual a Regras.grupoDoSetor.
+  const membrosDe = (geral, s) => {
+    const ids = new Set(((geral && geral.pessoas) || []).map(p => p && p.id));
+    if (!s || !s.responsavel || !ids.has(s.responsavel)) return [];
+    return [s.responsavel, ...((s.pessoas || []).filter(p => p !== s.responsavel && ids.has(p)))];
+  };
   const COM_FILA = ['servidor', 'estagiario', 'residente', 'diretor', 'eventual'];
 
   // Seções do quadro, na ordem em que aparecem.
@@ -104,9 +108,11 @@
         const s = geral.setores[id];
         if (s.modo === 'fixo') add('seus', 'setor:' + id, 'Todos os processos das tarefas de ' + nomeSetor(id) + '.', 'fixo:' + id);
         else if (s.modo === 'compartilhado') {
-          const outros = membrosDe(geral, s).filter(p => p !== pessoa);
-          add('seus', 'setor:' + id, 'Todos os processos das tarefas de ' + nomeSetor(id) + (outros.length ? ', na mesma lista de ' + listaE(outros.map(p => nomes[p] || 'outra pessoa')) : '') + ' (setor compartilhado, sem divisão por algarismo). Quem concluiu, anotou ou enviou fica registrado no processo, e o concluído sai da lista de todos.',
-            'comp:' + id + ':' + outros.join(','));   // sem os nomes: renomear alguém não é mudança de regra
+          // Responsável e quem compartilha leem textos diferentes; o cmp não usa nomes (renomear alguém não é mudança de regra).
+          const outros = membrosDe(geral, s).filter(p => p !== pessoa), nomesO = listaE(outros.map(p => nomes[p] || 'outra pessoa'));
+          const fim = ' As urgências de qualquer pessoa do grupo aparecem para todos. Quem concluiu, anotou ou enviou fica registrado no processo, e o concluído sai da lista de todos.';
+          if (s.responsavel === pessoa) add('seus', 'setor:' + id, 'Todos os processos das tarefas de ' + nomeSetor(id) + '. Você é o responsável e divide a lista com ' + nomesO + ', que veem e trabalham os mesmos processos.' + fim, 'comp-resp:' + id + ':' + outros.join(','));
+          else add('seus', 'setor:' + id, 'Você divide os processos das tarefas de ' + nomeSetor(id) + ', de responsabilidade de ' + (nomes[s.responsavel] || 'outra pessoa') + ' (aparecem na sua fila com o nome do responsável).' + fim, 'comp:' + id + ':' + s.responsavel + ':' + outros.join(','));
         } else {
           const ds = (s.faixas || []).map((p, i) => (p === pessoa ? i : -1)).filter(i => i >= 0);
           add('seus', 'setor:' + id, 'Processos das tarefas de ' + nomeSetor(id) + ' cujo 7º algarismo do número é ' + faixasTexto(ds) + '.', 'digito:' + id + ':' + ds.join(','));
@@ -136,7 +142,7 @@
       });
       if (!itens.some(x => x.secao === 'seus')) add('seus', 'nenhuma', 'No momento nenhuma regra de distribuição aponta para você. Os processos chegam por envio de urgência ou de devolução.');
     } else {
-      add('seus', 'divisao', 'Cada setor é dividido entre os servidores pelo 7º algarismo do número do processo, tem um responsável fixo ou é compartilhado (os servidores do setor recebem a mesma lista). Exceções por classe ou etiqueta valem antes da divisão (a primeira que casar decide).');
+      add('seus', 'divisao', 'Cada setor é dividido entre os servidores pelo 7º algarismo do número do processo, ou tem um responsável fixo, que pode dividir a lista com outras pessoas (setor compartilhado). Exceções por classe ou etiqueta valem antes da divisão (a primeira que casar decide).');
     }
 
     // ---- O que aparece primeiro (fixo no código) ----

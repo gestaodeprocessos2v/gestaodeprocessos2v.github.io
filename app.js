@@ -69,20 +69,14 @@
   const pessoas = () => (st.config && st.config.pessoas) || [];
   // Nome do Gestor: vem da configuração (o repositório é público e não guarda nomes). Em branco, fica só "Gestor".
   const rotuloGestor = () => { const n = String((st.config && st.config.nomeGestor) || '').trim(); return n ? `Gestor (${n})` : 'Gestor'; };
-  // Setor compartilhado (01/12/2026): fila do setor com dono interno (R.idSetor), lida por todos os membros.
-  const listaNomes = ns => ns.length > 1 ? ns.slice(0, -1).join(', ') + ' e ' + ns[ns.length - 1] : (ns[0] || '');
-  const membros = setor => R.membrosDoSetor(setor, st.config || {});
-  const nomeSetorComp = setor => {
-    const ns = membros(setor).map(id => (pessoas().find(p => p.id === id) || {}).nome).filter(Boolean);
-    return `${NOME_SETOR[setor] || setor} (${ns.length ? listaNomes(ns) : 'compartilhado'})`;
-  };
-  // Filas de setor que existem: as ativas na configuração e as que ainda estão gravadas (setor que deixou de ser compartilhado).
-  const idsSetores = () => [...new Set([...R.setoresCompartilhados(st.config || {}).map(R.idSetor), ...st.filas.map(r => r.pessoa).filter(R.ehIdSetor)])];
-  const nomes = () => Object.assign({ [GESTOR_ID]: rotuloGestor() }, Object.fromEntries(idsSetores().map(id => [id, nomeSetorComp(R.setorDoId(id))])), Object.fromEntries(pessoas().map(p => [p.id, p.nome])));
-  const nomeDe = id => nomes()[id] || (R.ehIdSetor(id) ? nomeSetorComp(R.setorDoId(id)) : id) || '—';
-  const tipoDe = id => id === GESTOR_ID ? 'gestor' : R.ehIdSetor(id) ? 'setor' : (pessoas().find(p => p.id === id) || {}).tipo;
-  // A linha é "da pessoa logada": a fila dela ou a fila de um setor compartilhado de que ela é membro.
-  const ehMinha = dono => !!dono && (dono === st.pessoa || (R.ehIdSetor(dono) && membros(R.setorDoId(dono)).includes(st.pessoa)));
+  const nomes = () => Object.assign({ [GESTOR_ID]: rotuloGestor() }, Object.fromEntries(pessoas().map(p => [p.id, p.nome])));
+  const nomeDe = id => nomes()[id] || id || '—';
+  const tipoDe = id => id === GESTOR_ID ? 'gestor' : (pessoas().find(p => p.id === id) || {}).tipo;
+  // Setor "Um responsável (compartilhado)" (01/12/2026): a lista fica na fila do responsável, e o grupo (responsável e quem
+  // compartilha) vê os processos do setor e as urgências de todos. colegas(p): os outros membros dos grupos de p.
+  const colegas = p => R.colegasDe(p, st.config || {});
+  // A linha é da pessoa logada ou de um colega de grupo (o "Não priorizar" vale só para quem clicou).
+  const ehMinha = dono => !!dono && (dono === st.pessoa || colegas(st.pessoa).includes(dono));
   const setoresEventual = () => R.setoresDoEventual(st.pessoa, st.config || {});
   // Diretor e gestor têm fila própria, escolhida só por etiquetas, em paralelo com a dos servidores.
   const ehEspecial = id => id === GESTOR_ID || tipoDe(id) === 'diretor';
@@ -96,19 +90,12 @@
   const donoDe = modo => (modo === 'gestor' ? st.pessoa : pessoaAtiva());
   const opcoesTipo = sel => TIPOS.map(([id, , rot]) => `<option value="${id}"${(sel || 'servidor') === id ? ' selected' : ''}>${rot}</option>`).join('');
 
-  // O diretor só entra nas listas em que o chamador pede (inc.diretor); o gestor, só com inc.gestor; os setores compartilhados
-  // ("Todos de Comunicação (Marta e Wamberto)"), só com inc.setores. excluir: um id ou uma lista de ids.
+  // O diretor só entra nas listas em que o chamador pede (inc.diretor); o gestor, só com inc.gestor. excluir: um id ou uma lista de ids.
   function opcoesPessoas(sel, vazio, excluir, inc) {
     inc = inc || {};
     const fora = new Set([].concat(excluir || []));
     let h = vazio != null ? `<option value="">${esc(vazio)}</option>` : '';
     if (inc.gestor && !fora.has(GESTOR_ID)) h += `<option value="${GESTOR_ID}"${sel === GESTOR_ID ? ' selected' : ''}>${esc(rotuloGestor())}</option>`;
-    if (inc.setores) {
-      const ss = R.setoresCompartilhados(st.config || {}).map(R.idSetor).filter(id => !fora.has(id));
-      // inc.setores === 'nome' (filtro do Geral): só o nome do setor; nos destinos de urgência, "Todos de …".
-      const rot = id => (inc.setores === 'nome' ? '' : 'Todos de ') + nomeDe(id);
-      if (ss.length) h += `<optgroup label="Setor compartilhado">` + ss.map(id => `<option value="${esc(id)}"${id === sel ? ' selected' : ''}>${esc(rot(id))}</option>`).join('') + '</optgroup>';
-    }
     for (const [tipo, plural] of TIPOS) {
       if (tipo === 'diretor' && !inc.diretor) continue;
       const ps = pessoas().filter(p => (p.tipo || 'servidor') === tipo && !fora.has(p.id));
@@ -515,14 +502,13 @@
     const c = st.config || {};
     return { urgente: c.retornoUrgente || PRAZOS_RETORNO.urgente, demais: c.retornoDemais || PRAZOS_RETORNO.demais };
   };
-  // leitor: só conta na fila de um setor compartilhado, que é a mesma para todos os membros. Nela, a anotação "própria" e o
-  // "Não priorizar" são os de quem está lendo (nas filas pessoais, são sempre os do dono).
+  // leitor: quem lê a fila de um colega de setor compartilhado. Para ele, a anotação "própria" e o "Não priorizar" são os
+  // dele (sem leitor, os do dono, como sempre).
   function filaDe(p, leitor) {
     const c = st.cache;
     if (c.ver !== st.ver) { c.ver = st.ver; c.m = {}; }
-    const doSetor = R.ehIdSetor(p);
-    const quem = doSetor ? (leitor || pessoaAtiva() || p) : p;
-    const ck = doSetor ? p + '|' + quem : p;
+    const quem = leitor || p;
+    const ck = quem === p ? p : p + '|' + quem;
     if (c.m[ck]) return c.m[ck];
     const itens = [];
     const anotP = st.anotacoes[p] || {}, dispP = st.dispensas[quem] || {};
@@ -601,14 +587,27 @@
     return fila;
   }
 
-  // Aba Fila: a fila da pessoa mais a fila de cada setor compartilhado de que ela é membro (a mesma lista para todos do setor).
-  function linhasFila(p) {
-    const ids = R.setoresCompartilhadosDe(p, st.config || {}).map(R.idSetor);
-    if (!ids.length) return filaDe(p);
-    const out = [...filaDe(p)];
-    for (const id of ids) out.push(...filaDe(id, p));
+  // Setor compartilhado: o que a pessoa vê das filas dos colegas de grupo (lida como leitor): os processos da lista dos
+  // setores compartilhados dela e todas as urgências deles (decisão do Alberto, 01/12/2026: "todas de qualquer um").
+  function linhasDoGrupo(p) {
+    const grupos = R.gruposDe(p, st.config || {});
+    const out = [];
+    for (const q of colegas(p)) for (const l of filaDe(q, p)) {
+      if (l.origem === 'urgencia' || (l.origem === 'lista' && grupos.includes(l.s) && (!l.foraDaLista || l.concluido))) out.push(l);
+    }
+    return out;
+  }
+  // Junta listas sem repetir a mesma linha (mesmo dono e chave); vale a primeira.
+  function juntarLinhas(...listas) {
+    const vistos = new Set(), out = [];
+    for (const ls of listas) for (const l of ls) { const k = l.dono + '|' + l.chave; if (!vistos.has(k)) { vistos.add(k); out.push(l); } }
     out.sort(R.comparar);
     return out;
+  }
+  // Aba Fila: a fila da pessoa mais o que ela vê dos colegas dos setores compartilhados.
+  function linhasFila(p) {
+    const doGrupo = linhasDoGrupo(p);
+    return doGrupo.length ? juntarLinhas(filaDe(p), doGrupo) : filaDe(p);
   }
 
   // Visões (filtros opcionais por pessoa, configurados na Gestão). O painel sempre abre sem filtro; nada é lembrado.
@@ -624,25 +623,20 @@
   const aplicarVisao = (modo, ls) => { const v = visaoAtiva(modo); return v ? ls.filter(l => passaVisao(v, l)) : ls; };
 
   // Aba do servidor eventual: as urgências enviadas a ele mais os processos da lista dos setores dele que já estão na fila
-  // dos servidores responsáveis (mesmas regras de distribuição; sem dono continuam de fora). Dos setores compartilhados dele,
-  // entra a fila do setor inteira, com as urgências enviadas a todos do setor.
+  // dos servidores responsáveis (mesmas regras de distribuição; sem dono continuam de fora). Nos setores compartilhados em que
+  // ele está, entram também as urgências dos colegas do grupo.
   function linhasEventual() {
     const meus = setoresEventual();
-    const out = [...filaDe(st.pessoa)];
+    const dosServidores = [];
     for (const p of pessoas()) {
       if (p.id === st.pessoa || (p.tipo || 'servidor') !== 'servidor') continue;
-      for (const l of filaDe(p.id)) if (l.origem === 'lista' && meus.includes(l.s) && (!l.foraDaLista || l.concluido)) out.push(l);
+      for (const l of filaDe(p.id)) if (l.origem === 'lista' && meus.includes(l.s) && (!l.foraDaLista || l.concluido)) dosServidores.push(l);
     }
-    for (const id of idsSetores()) {
-      if (!meus.includes(R.setorDoId(id))) continue;
-      for (const l of filaDe(id, st.pessoa)) if (l.origem !== 'lista' || !l.foraDaLista || l.concluido) out.push(l);
-    }
-    out.sort(R.comparar);
-    return out;
+    return juntarLinhas(filaDe(st.pessoa), linhasDoGrupo(st.pessoa), dosServidores);
   }
 
   function linhasGeral(pessoa) {
-    const ids = pessoa ? [pessoa] : [...pessoas().filter(p => p.tipo !== 'diretor').map(p => p.id), ...idsSetores()];
+    const ids = pessoa ? [pessoa] : pessoas().filter(p => p.tipo !== 'diretor').map(p => p.id);
     const out = [];
     for (const id of ids) for (const l of filaDe(id)) out.push(l);
     // Todos os servidores: ordem geral (grupo e antiguidade), independente do servidor.
@@ -981,8 +975,11 @@
       selos.push(`<span class="selo paralelo" tabindex="0" role="note" aria-label="Fluxo paralelo. ${esc(balaoFp)}" data-balao="${esc(balaoFp)}">Fluxo paralelo</span>`);
     }
     if (l.devolvido) selos.push('<span class="selo devolvido">Devolvido ao servidor</span>');
-    // "por <nome>" só quando quem concluiu não é o dono do processo (o dono já aparece em "Responsável" no Geral).
-    const porQuem = l.concluidoPor && l.concluidoPor !== l.dono ? ' por ' + esc(nomeDe(l.concluidoPor)) : '';
+    // "por <nome>": no Geral, só quando quem concluiu não é o dono (o dono já aparece em "Responsável"). Na Fila e na Eventual,
+    // sempre que quem concluiu (sem carimbo, o próprio dono) não é quem está vendo: o colega de setor compartilhado vê quem foi.
+    const autor = l.concluidoPor || l.dono;
+    const porQuem = geral ? (l.concluidoPor && l.concluidoPor !== l.dono ? ' por ' + esc(nomeDe(l.concluidoPor)) : '')
+      : (autor && autor !== pessoaAtiva() && autor !== st.pessoa ? ' por ' + esc(nomeDe(autor)) : '');
     if (l.concluido) selos.push(`<span class="selo feito">Concluído${porQuem}${l.concluidoEm ? ' em ' + dataHoraBR(l.concluidoEm) : ''}</span>`);
     else if (l.retornou) {
       const balaoRet = `Esse processo foi concluído em ${dataHoraBR(l.retornou)}, mas continua na mesma tarefa do PJe, com a mesma data de chegada. Voltou para a fila depois de ${l.tipo === 'urgente' ? prazosRetorno().urgente : prazosRetorno().demais} dias.`;
@@ -990,7 +987,7 @@
     }
     else if (l.concluidoAntes) selos.push(`<span class="selo anterior" tabindex="0" role="note" data-balao="Esse processo foi concluído e a conclusão foi desfeita" aria-description="Esse processo foi concluído e a conclusão foi desfeita">Concluído antes em ${dataHoraBR(l.concluidoAntes)}</span>`);
     if (l.foraDaLista) {
-      const balao = l.dono === st.pessoa ? 'Esse processo não apareceu mais na sua lista na última atualização.' : R.ehIdSetor(l.dono) ? `Esse processo não apareceu mais na lista do setor ${nomeDe(l.dono)} na última atualização.` : `Esse processo não apareceu mais na lista de ${nomeDe(l.dono)} na última atualização.`;
+      const balao = l.dono === st.pessoa ? 'Esse processo não apareceu mais na sua lista na última atualização.' : `Esse processo não apareceu mais na lista de ${nomeDe(l.dono)} na última atualização.`;
       selos.push(`<span class="selo fora" tabindex="0" role="note" aria-label="Saiu da lista. ${esc(balao)}" data-balao="${esc(balao)}">Saiu da lista</span>`);
     }
     // Critério da urgência ou da prioridade (etiquetas em quadrinhos), logo abaixo dos selos.
@@ -1003,9 +1000,8 @@
       else if (l.motivo) nota = `<div class="nota"><b>Urgência</b>: ${esc(l.motivo)}</div>`;
     }
     if (l.origem === 'devolucao') nota = `<div class="nota"><b>Devolvido por ${esc(nomeDe(l.de))}</b> em ${dataHoraBR(l.criadaEm)}${l.motivo ? ': ' + esc(l.motivo) : ''}</div>`;
-    // Na própria fila, o processo do setor compartilhado diz com quem a lista é dividida.
-    const resp = geral || eventual ? `<div class="sub sub-resp">Responsável: ${esc(nomeDe(l.dono))}</div>`
-      : R.ehIdSetor(l.dono) ? `<div class="sub sub-resp">Setor compartilhado: ${esc(nomeDe(l.dono))}</div>` : '';
+    // Na própria Fila, o processo que vem de um colega de setor compartilhado diz de quem é.
+    const resp = geral || eventual || (modo === 'fila' && l.dono && l.dono !== pessoaAtiva()) ? `<div class="sub sub-resp">Responsável: ${esc(nomeDe(l.dono))}</div>` : '';
     // Fila do diretor: mostra só as etiquetas da lista dele que o processo tem. Fila do gestor: a etiqueta que o selecionou.
     const etqHTML = l.ed && l.ed.length ? `<div class="etiquetas" aria-label="Etiquetas do filtro">${l.ed.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div>` : '';
     let acoes = '', form = '';
@@ -1173,7 +1169,7 @@
     ${faixaMag}
     <div class="filtros">
       <input type="search" id="busca" placeholder="Buscar por número, classe, tarefa ou anotação" value="${esc(f.busca)}" aria-label="Buscar">
-      ${geral ? `<select id="filtro-pessoa" aria-label="Filtrar por servidor">${opcoesPessoas(f.pessoa, 'Todos os servidores', null, { diretor: true, setores: 'nome' })}</select>` : ''}
+      ${geral ? `<select id="filtro-pessoa" aria-label="Filtrar por servidor">${opcoesPessoas(f.pessoa, 'Todos os servidores', null, { diretor: true })}</select>` : ''}
       ${(() => { const vs = visoesDe(pessoaDaVisao(modo)); return vs.length ? `<select id="filtro-visao" aria-label="Mostrar"><option value="">Painel completo</option>${vs.map(v => `<option value="${esc(idVisao(v))}"${idVisao(v) === f.visao ? ' selected' : ''}>${esc(v.nome)}</option>`).join('')}</select>` : ''; })()}
       ${eventual ? `<select id="filtro-setor" aria-label="Filtrar por setor"><option value="">Todos os setores</option>${opSetores.map(o => `<option value="${o.x}"${o.x === f.setor ? ' selected' : ''}>${esc(o.rot)} (${o.n})</option>`).join('')}</select>` : ''}
       <select id="filtro-tarefa" aria-label="Filtrar por tarefa"><option value="">Todas as tarefas</option>${opTarefas.map(o => `<option value="${esc(o.x)}"${o.x === f.tarefa ? ' selected' : ''}>${esc(o.x)} (${o.n})</option>`).join('')}</select>
@@ -1196,17 +1192,13 @@
     if (['dev-motivo', 'nota-texto', 'du-numero', 'du-motivo'].includes(foco)) { const m = document.getElementById(foco); if (m) { m.focus(); m.setSelectionRange(m.value.length, m.value.length); } }
   }
 
-  // Destinos de urgência de um setor: em setor compartilhado, primeiro "todos do setor" (a fila do setor), depois cada pessoa.
-  const destinosDoSetor = setor => [...(membros(setor).length ? [R.idSetor(setor)] : []), ...R.pessoasDoSetor(setor, st.config || {})];
-  const rotuloDestino = id => R.ehIdSetor(id) ? 'Todos de ' + nomeDe(id) : nomeDe(id);
-
   // ---------- diretor: incluir urgência para outra pessoa (mesmo formato do quadro do gestor) ----------
   function htmlUrgenciaDiretor() {
     const u = st.novaUrgDir, setor = u.setor || 'secretaria';
     const paraGestor = setor === GESTOR_ID;
-    const doSetor = paraGestor ? [] : destinosDoSetor(setor);
+    const doSetor = paraGestor ? [] : R.pessoasDoSetor(setor, st.config || {});
     const respOpc = doSetor.length
-      ? `<option value="">Escolha</option>` + doSetor.map(id => `<option value="${esc(id)}"${id === u.responsavel ? ' selected' : ''}>${esc(rotuloDestino(id))}</option>`).join('')
+      ? `<option value="">Escolha</option>` + doSetor.map(id => `<option value="${esc(id)}"${id === u.responsavel ? ' selected' : ''}>${esc(nomeDe(id))}</option>`).join('')
       : `<option value="">Nenhuma pessoa atende este setor</option>`;
     const form = st.duAberta ? `<form class="campos" data-form="urgencia-diretor">
         <p class="small muted">A urgência vai para o topo da fila do responsável e fica lá até ele marcar como concluída.</p>
@@ -1221,7 +1213,7 @@
 
   function sugerirDu() {
     const u = st.novaUrgDir;
-    const doSetor = u.setor === GESTOR_ID ? [] : destinosDoSetor(u.setor);
+    const doSetor = u.setor === GESTOR_ID ? [] : R.pessoasDoSetor(u.setor, st.config || {});
     if (!doSetor.includes(u.responsavel)) u.responsavel = doSetor.length === 1 ? doSetor[0] : '';
     if (R.soDigitos(u.numero).length >= 7 && doSetor.length) {
       const x = R.atribuir({ n: u.numero }, u.setor, st.config || {});
@@ -1234,14 +1226,14 @@
     const responsavel = setor === GESTOR_ID ? GESTOR_ID : u.responsavel;
     if (numero.length !== 20) { toast('O número do processo deve ter 20 dígitos (padrão CNJ).'); return; }
     if (!responsavel) { toast('Escolha o responsável.'); return; }
-    if (setor !== GESTOR_ID && !destinosDoSetor(setor).includes(responsavel)) { toast('Esse responsável não atende o setor escolhido.'); return; }
+    if (setor !== GESTOR_ID && !R.pessoasDoSetor(setor, st.config || {}).includes(responsavel)) { toast('Esse responsável não atende o setor escolhido.'); return; }
     const { error } = await st.sb.from('urgencias').insert({
       numero, responsavel, origem: 'envio', remetente: st.pessoa, motivo: (u.motivo || '').trim() || null,
       item: Object.assign(await dadosForaDasFilas(numero), setor === GESTOR_ID ? {} : { s: setor }), criada_por: st.email,
     });
     if (error) { if (error.code === '23505') { toast('Esse processo já está como urgência aberta para essa pessoa.'); return; } throw error; }
     st.novaUrgDir = { numero: '', setor, responsavel: '', motivo: '' };
-    toast('Urgência incluída para ' + rotuloDestino(responsavel) + '.');
+    toast('Urgência incluída para ' + nomeDe(responsavel) + '.');
     await carregar(); render();
   }
 
@@ -1382,7 +1374,7 @@
   }
 
   // Processo que só continua na fila por causa de anotações de terceiros: ao dispensá-las, ele some.
-  const somemAoDispensar = l => l.foraDaLista && !(l.anotacoes || []).some(a => a.autorPessoa === (R.ehIdSetor(l.dono) ? st.pessoa : l.dono));
+  const somemAoDispensar = l => l.foraDaLista && !(l.anotacoes || []).some(a => a.autorPessoa === st.pessoa);
 
   // Para a importação (gestao.js): o que segura cada processo do painel e as conclusões que continuam valendo.
   function anotadosDe(p, itensAtuais) {
@@ -1411,14 +1403,14 @@
     if (error && !jaTinha) throw error;
     try {
       await concluirLinha(l);   // quem enviou também precisa movimentar no PJe: a conclusão vence pelo prazo, como as outras
-      // O registro fica no painel do processo (o do dono da linha: a própria fila, a do setor compartilhado ou, para o eventual, a do servidor).
-      await inserirAnotacao(l.dono || st.pessoa, l.n, `Enviado para ${rotuloDestino(para)} em ${dataHoraBR(agora)}${motivo ? ' — ' + motivo : ''}`, false);
+      // O registro fica no painel do processo (o do dono da linha: a própria fila ou a do colega/servidor de quem veio a linha).
+      await inserirAnotacao(l.dono || st.pessoa, l.n, `Enviado para ${nomeDe(para)} em ${dataHoraBR(agora)}${motivo ? ' — ' + motivo : ''}`, false);
     } catch (e) {
       console.error(e);
       toast('O processo foi enviado, mas não consegui concluir na sua fila. Marque como concluído.');
       return false;
     }
-    toast(jaTinha ? `Esse processo já estava como urgência para ${rotuloDestino(para)}.` : 'Enviado para ' + rotuloDestino(para) + '.');
+    toast(jaTinha ? `Esse processo já estava como urgência para ${nomeDe(para)}.` : 'Enviado para ' + nomeDe(para) + '.');
     return true;
   }
 
@@ -1453,7 +1445,7 @@
       <h2 id="modal-titulo">Enviar para outra pessoa</h2>
       <div class="corpo">
         <p>O processo <b class="mono">${esc(l.n)}</b> sairá da sua fila, como concluído, e entrará como <b>urgência</b> na fila da pessoa escolhida. Na sua anotação ficará registrado para quem foi enviado, com a data e a hora do envio. Se o processo veio errado para você, escolha <b>Gestor</b> e explique o que está errado.</p>
-        <label class="campo"><span>Enviar para</span><select id="env-para" required>${opcoesPessoas(s.para, 'Escolha a pessoa', [st.pessoa, s.pessoa], { diretor: true, gestor: true, setores: true })}</select></label>
+        <label class="campo"><span>Enviar para</span><select id="env-para" required>${opcoesPessoas(s.para, 'Escolha a pessoa', [st.pessoa, s.pessoa], { diretor: true, gestor: true })}</select></label>
         <label class="campo"><span>Motivo (opcional)</span><input type="text" id="env-motivo" maxlength="300" placeholder="Ex.: assunto da sua área, pedido do juiz; para o gestor, explique o que está errado" value="${esc(s.motivo)}"></label>
         <div class="linha-botoes"><button class="btn primario" type="submit" ${s.enviando ? 'disabled' : ''}>${s.enviando ? 'Enviando…' : 'Confirmar envio'}</button><button class="btn" type="button" data-acao="fechar-modal">Cancelar</button></div>
       </div></form></div>`;
@@ -1724,7 +1716,7 @@
     st.sb.auth.onAuthStateChange((evento) => {
       if (evento === 'SIGNED_OUT' && st.estado === 'ok') setTimeout(() => { reiniciarEstado(); st.estado = 'login'; render(); }, 0);
     });
-    Object.assign(window.PAINEL, { render, abrirAvisosEntrada, dadosForaDasFilas, COM_FILA, irParaArea, areasPermitidas, toast, esc, ms, iso, dataBR, dataHoraBR, falha, todas, carregar, carregarPJE1, atualizar, baixarPlanilha, textoMagistrados, BALAO_PLANILHA, pessoas, nomes, nomeDe, tipoDe, opcoesPessoas, opcoesTipo, filaDe, linhasFila, idsSetores, ehMinha, destinosDoSetor, rotuloDestino, guardar, ler, htmlGestorFila, ehEspecial, PERFIS_METAS, PERFIS_PRODUTIVIDADE, podeVerProd, PERFIS_EMAILS, PERFIS_PARADOS, PERFIS_INSPECAO, prazosRetorno, anotadosDe, marcasVigentesTodas, numeroHTML, MAGISTRADOS, magDoCargo, magPadrao, magOffDe, noPadraoMag, magPassa, alternarMag, letraMagHTML, faixaMagHTML });
+    Object.assign(window.PAINEL, { render, abrirAvisosEntrada, dadosForaDasFilas, COM_FILA, irParaArea, areasPermitidas, toast, esc, ms, iso, dataBR, dataHoraBR, falha, todas, carregar, carregarPJE1, atualizar, baixarPlanilha, textoMagistrados, BALAO_PLANILHA, pessoas, nomes, nomeDe, tipoDe, opcoesPessoas, opcoesTipo, filaDe, linhasFila, ehMinha, colegas, guardar, ler, htmlGestorFila, ehEspecial, PERFIS_METAS, PERFIS_PRODUTIVIDADE, podeVerProd, PERFIS_EMAILS, PERFIS_PARADOS, PERFIS_INSPECAO, prazosRetorno, anotadosDe, marcasVigentesTodas, numeroHTML, MAGISTRADOS, magDoCargo, magPadrao, magOffDe, noPadraoMag, magPassa, alternarMag, letraMagHTML, faixaMagHTML });
     iniciarSessao();
   }
   iniciar();

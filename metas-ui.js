@@ -116,9 +116,8 @@
     if (m.outrosEm !== antes && st.area === 'metas' && st.abaMetas === 'pendentes') render();
   }
 
-  // Só quem tem perfil Servidor entra no cruzamento (estagiário, residente, Diretor e Gestor ficam de fora), mais as filas de
-  // setor compartilhado, que são de servidores ("Comunicação (Marta e Wamberto)").
-  const servidores = () => [...P.pessoas().filter(p => (p.tipo || 'servidor') === 'servidor').map(p => p.id), ...(P.idsSetores ? P.idsSetores() : [])];
+  // Só quem tem perfil Servidor entra no cruzamento (estagiário, residente, Diretor e Gestor ficam de fora).
+  const servidores = () => P.pessoas().filter(p => (p.tipo || 'servidor') === 'servidor').map(p => p.id);
   // Cruza com as listas atuais dos servidores e com os outros setores da vara; refeito quando algo muda.
   function cruzar(itens) {
     const c = st.cacheCruz, outros = st.metas.outros || null;
