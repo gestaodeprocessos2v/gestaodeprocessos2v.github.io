@@ -886,9 +886,10 @@
   const itemPJE1 = l => (st.pje1 && st.pje1.itens && R.elegivelPJE1(l.n) ? st.pje1.itens[R.soDigitos(l.n)] : undefined);
   // Filtro "JD" (regras em R.casaJD, com JD e PJE1): prc (tem precatório), prc-assinado (pelo menos 1 PRC assinado), prc-pago
   // (pelo menos 1 PRC pago), rpv-assinada, rpv-paga (pelo menos 1 RPV paga e nenhum PRC, sem contar PRC cancelado), rejeitada,
+  // pago-sem-pendencia (pelo menos 1 pago e nada em elaboração, conferência, assinada, autuada no TRF nem PJE1 em andamento),
   // pje1 (tem requisitório do PJE1), pje1-andamento (algum do PJE1 em andamento), sem (nada no JD nem no PJE1).
   // Assinada e rejeitada só existem no JD. Os filtros por tipo usam a contagem por tipo (`tp`); um envio do JD anterior a ela não entra neles.
-  const OPCOES_JD = [['prc', 'Com precatório (PRC)'], ['prc-assinado', 'Com precatório (PRC) assinado'], ['prc-pago', 'Com precatório pago'], ['rpv-assinada', 'Com RPV assinada'], ['rpv-paga', 'Com RPV paga, sem precatório'], ['rejeitada', 'Com rejeitada pelo TRF'], ['pje1', 'Com requisitório do PJE1'], ['pje1-andamento', 'PJE1 em andamento'], ['sem', 'Sem RPV/PRC (JD e PJE1)']];
+  const OPCOES_JD = [['prc', 'Com precatório (PRC)'], ['prc-assinado', 'Com precatório (PRC) assinado'], ['prc-pago', 'Com precatório pago'], ['rpv-assinada', 'Com RPV assinada'], ['rpv-paga', 'Com RPV paga, sem precatório'], ['pago-sem-pendencia', 'Pago, nada pendente (extinção)'],['rejeitada', 'Com rejeitada pelo TRF'], ['pje1', 'Com requisitório do PJE1'], ['pje1-andamento', 'PJE1 em andamento'], ['sem', 'Sem RPV/PRC (JD e PJE1)']];
   function casaJD(l, chave) {
     if (!chave) return true;
     if (!(st.jd || st.pje1) || !ehPagamentos(l)) return false;

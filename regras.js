@@ -105,6 +105,9 @@
     ['Paga', 'Pagas'], ['Cancelada', 'Canceladas'],
   ];
   const JD_EM_ALERTA = new Set(['Rejeitada pelo TRF', 'Devolvida']);
+  // Situações do JD que ainda vão gerar pagamento (filtro "Pago, nada pendente"). Rejeitada e Devolvida não entram:
+  // costuma sair um requisitório novo, que é o que aparece pago (regra do Alberto, 01/12/2026).
+  const JD_PENDENTE = ['Em Elaboração', 'Em Conferência', 'Assinada', 'Autuada no TRF'];
 
   // Linhas da planilha do JD (Nº do processo | Nº da requisição | Tipo | Valor | Situação) -> um item por processo:
   // { n: requisições, prc: quantas são PRC, s: { situação: quantidade }, tp: { PRC|RPV: { situação: quantidade } } }, chaveado pelos
@@ -233,6 +236,15 @@
       const prcJD = Object.entries((itJD && itJD.tp && itJD.tp.PRC) || {}).reduce((s, [sit, n]) => s + (sit === 'Cancelada' ? 0 : n), 0);
       const prcP = rs.filter(x => x.tp === 'PRC' && x.sit !== 'Cancelada').length;
       return (doTipoJD('RPV', 'Paga') > 0 || temP('RPV', 'Paga')) && prcJD === 0 && prcP === 0;
+    }
+    // Pelo menos 1 RPV ou PRC pago (JD ou PJE1) e nada pendente: candidato à extinção do cumprimento.
+    // Usa a contagem por situação (s), que existe em todo envio do JD. Elegível ainda não consultado no PJE1 fica de fora.
+    if (chave === 'pago-sem-pendencia') {
+      if (elegivel && !itP) return false;
+      const s = (itJD && itJD.s) || {};
+      const pago = (s['Paga'] || 0) > 0 || rs.some(x => x.sit === 'Paga');
+      const pendente = JD_PENDENTE.some(sit => (s[sit] || 0) > 0) || rs.some(x => x.sit === 'Em andamento');
+      return pago && !pendente;
     }
     if (!itJD) return false;
     if (chave === 'prc-assinado') return doTipoJD('PRC', 'Assinada') > 0;
