@@ -766,7 +766,7 @@
       <select id="cfg-p-tipo-${i}" aria-label="Perfil">${opcoesTipo(p.tipo)}</select>
       <input type="text" id="cfg-p-email-${i}" value="${esc(p.email || '')}" aria-label="E-mail Google" inputmode="email" autocomplete="off" placeholder="E-mail Google (Gmail)">
       <button class="btn" type="button" data-acao="cfg-remover-pessoa" data-i="${i}">Remover</button>
-      ${p.tipo === 'eventual' ? `<div class="marcar-cfg eventual-setores" role="group" aria-label="Setores de ${esc(p.nome)}"><span class="small muted">Setores em que trabalha:</span>${SETORES.map(([id, n]) => `<label><input type="checkbox" id="cfg-p-set-${i}-${id}"${(Array.isArray(p.setores) ? p.setores : R.SETORES_EVENTUAL_PADRAO).includes(id) ? ' checked' : ''}> ${n}</label>`).join('')}</div>` : ''}</div>`).join('');
+      ${p.tipo === 'eventual' ? `<div class="marcar-cfg eventual-setores" role="group" aria-label="Setores de ${esc(p.nome)}"><span class="small muted">Setores em que trabalha (além dos compartilhados em que estiver marcado):</span>${SETORES.map(([id, n]) => `<label><input type="checkbox" id="cfg-p-set-${i}-${id}"${(Array.isArray(p.setores) ? p.setores : R.SETORES_EVENTUAL_PADRAO).includes(id) ? ' checked' : ''}> ${n}</label>`).join('')}</div>` : ''}</div>`).join('');
     const outros = st.rascOutros || [];
     const opcPerfil = sel => PERFIS_OUTROS.map(id => `<option value="${id}"${sel === id ? ' selected' : ''}>${PERFIS[id]}</option>`).join('');
     const outrosH = outros.map((o, i) => {
@@ -778,7 +778,8 @@
       <button class="btn" type="button" data-acao="cfg-remover-outro" data-i="${i}" ${eu ? 'disabled data-balao="Seu próprio acesso não pode ser removido" data-balao-dir="dir" aria-description="Seu próprio acesso não pode ser removido"' : ''}>Remover</button></div>`;
     }).join('');
     // Setor compartilhado (01/12/2026): os servidores marcados recebem a mesma lista, sem divisão por dígito.
-    const servidoresCfg = (c.pessoas || []).map((p, i) => [p, i]).filter(([p]) => (p.tipo || 'servidor') === 'servidor');
+    // Podem ser membros os servidores e os servidores eventuais (pedido do Alberto, 01/12/2026); o eventual vem marcado como tal.
+    const servidoresCfg = (c.pessoas || []).map((p, i) => [p, i]).filter(([p]) => ['servidor', 'eventual'].includes(p.tipo || 'servidor'));
     const setoresH = SETORES.map(([id, nome]) => {
       const s = (c.setores || {})[id] || { modo: 'fixo', responsavel: '' };
       const membrosS = new Set(s.pessoas || []);
@@ -786,7 +787,7 @@
         ? `<div class="digitos">${Array.from({ length: 10 }, (_, d) => `<label><b>Dígito ${d}</b>${sel(`cfg-s-${id}-${d}`, (s.faixas || [])[d] || '', '—')}</label>`).join('')}</div>`
         : s.modo === 'compartilhado'
         ? `<p class="small muted">Os servidores marcados recebem todos os processos de ${esc(nome)}, na mesma lista. Quem concluiu, anotou ou enviou fica registrado em cada processo.</p>
-          <div class="marcar-cfg" role="group" aria-label="Servidores de ${esc(nome)}">${servidoresCfg.length ? servidoresCfg.map(([p, i]) => `<label><input type="checkbox" id="cfg-s-${id}-m-${i}"${membrosS.has(p.id) ? ' checked' : ''}> ${esc(p.nome)}</label>`).join('') : '<span class="small muted">Cadastre os servidores em “Pessoas com fila”.</span>'}</div>`
+          <div class="marcar-cfg" role="group" aria-label="Servidores de ${esc(nome)}">${servidoresCfg.length ? servidoresCfg.map(([p, i]) => `<label><input type="checkbox" id="cfg-s-${id}-m-${i}"${membrosS.has(p.id) ? ' checked' : ''}> ${esc(p.nome)}${p.tipo === 'eventual' ? ' <span class="muted small">(eventual)</span>' : ''}</label>`).join('') : '<span class="small muted">Cadastre os servidores em “Pessoas com fila”.</span>'}</div>`
         : `<label class="campo"><span>Responsável</span>${sel(`cfg-s-${id}-resp`, s.responsavel || '', 'Escolha')}</label>`;
       return `<div class="setor-cfg"><div class="linha-botoes"><h3>${nome}</h3>
         <select id="cfg-s-${id}-modo" aria-label="Forma de divisão de ${nome}"><option value="digito"${s.modo === 'digito' ? ' selected' : ''}>Dividir por dígito</option><option value="fixo"${s.modo !== 'digito' && s.modo !== 'compartilhado' ? ' selected' : ''}>Um responsável</option><option value="compartilhado"${s.modo === 'compartilhado' ? ' selected' : ''}>Compartilhado (sem dígito)</option></select></div>${corpo}</div>`;
@@ -973,7 +974,7 @@
       if (!Number.isInteger(c[k]) || c[k] < 1 || c[k] > 90) { toast(`O prazo de retorno dos ${rot} deve ser um número inteiro de 1 a 90 dias.`); return; }
     }
     // Setor compartilhado: só servidores cadastrados, e ao menos um (sem ninguém, os processos ficariam sem responsável).
-    const idsServ = new Set((c.pessoas || []).filter(p => (p.tipo || 'servidor') === 'servidor').map(p => p.id));
+    const idsServ = new Set((c.pessoas || []).filter(p => ['servidor', 'eventual'].includes(p.tipo || 'servidor')).map(p => p.id));
     for (const [id, nome] of SETORES) {
       const s = (c.setores || {})[id];
       if (!s || s.modo !== 'compartilhado') continue;
@@ -983,7 +984,8 @@
     // Servidor eventual sem setor marcado não veria nada na aba Eventual.
     for (const p of c.pessoas || []) {
       if (p.tipo !== 'eventual') { delete p.setores; continue; }
-      if (Array.isArray(p.setores) && !p.setores.length) { toast(`Marque ao menos um setor para ${p.nome}, que é servidor eventual.`); return; }
+      const membroDeAlgum = SETORES.some(([id]) => { const s = (c.setores || {})[id]; return s && s.modo === 'compartilhado' && (s.pessoas || []).includes(p.id); });
+      if (Array.isArray(p.setores) && !p.setores.length && !membroDeAlgum) { toast(`Marque ao menos um setor para ${p.nome}, que é servidor eventual.`); return; }
     }
     const desejados = [];
     const vistos = new Set();

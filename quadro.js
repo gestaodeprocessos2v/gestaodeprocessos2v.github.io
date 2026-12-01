@@ -13,7 +13,13 @@
   const NOME_SETOR = Object.fromEntries(SETORES);
   // Setores do servidor eventual sem marcação no cadastro (anterior a 01/12/2026); igual a Regras.SETORES_EVENTUAL_PADRAO.
   const SETORES_EVENTUAL = ['comunicacao', 'pagamentos'];
-  const setoresDoEventual = (geral, pessoa) => { const p = ((geral && geral.pessoas) || []).find(x => x && x.id === pessoa); return p && Array.isArray(p.setores) ? p.setores : SETORES_EVENTUAL; };
+  // Mais os setores compartilhados de que o eventual é membro.
+  const setoresDoEventual = (geral, pessoa) => {
+    const p = ((geral && geral.pessoas) || []).find(x => x && x.id === pessoa);
+    const proprios = p && Array.isArray(p.setores) ? p.setores : SETORES_EVENTUAL;
+    const comp = SETORES.map(s => s[0]).filter(id => { const s = ((geral && geral.setores) || {})[id]; return s && s.modo === 'compartilhado' && membrosDe(geral, s).includes(pessoa); });
+    return [...new Set([...proprios, ...comp])];
+  };
   // Membros de um setor compartilhado: os marcados que ainda estão cadastrados, na ordem de "Pessoas com fila".
   const membrosDe = (geral, s) => { const m = new Set((s && s.pessoas) || []); return ((geral && geral.pessoas) || []).filter(p => p && m.has(p.id)).map(p => p.id); };
   const COM_FILA = ['servidor', 'estagiario', 'residente', 'diretor', 'eventual'];

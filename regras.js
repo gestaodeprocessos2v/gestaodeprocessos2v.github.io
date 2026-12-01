@@ -483,7 +483,7 @@
   const idSetor = setor => PREFIXO_SETOR + setor;
   const ehIdSetor = id => typeof id === 'string' && id.startsWith(PREFIXO_SETOR);
   const setorDoId = id => (ehIdSetor(id) ? id.slice(PREFIXO_SETOR.length) : '');
-  // Membros (servidores marcados no setor compartilhado), na ordem de "Pessoas com fila"; só os que ainda estão cadastrados.
+  // Membros (servidores e servidores eventuais marcados no setor compartilhado), na ordem de "Pessoas com fila"; só os que ainda estão cadastrados.
   function membrosDoSetor(setor, config) {
     const cfg = config || {};
     const s = (cfg.setores || {})[setor];
@@ -498,10 +498,12 @@
   }
   // Setores do servidor eventual: os marcados pelo Gestor; sem a marcação (cadastro anterior a 01/12/2026), Comunicação e Pagamentos.
   const SETORES_EVENTUAL_PADRAO = ['comunicacao', 'pagamentos'];
+  // Mais os setores compartilhados de que ele é membro (o eventual também pode ser marcado como membro).
   function setoresDoEventual(pessoa, config) {
     const p = ((config && config.pessoas) || []).find(x => x && x.id === pessoa);
     if (!p || p.tipo !== 'eventual') return [];
-    return Array.isArray(p.setores) ? p.setores.slice() : SETORES_EVENTUAL_PADRAO.slice();
+    const proprios = Array.isArray(p.setores) ? p.setores : SETORES_EVENTUAL_PADRAO;
+    return [...new Set([...proprios, ...setoresCompartilhadosDe(pessoa, config)])];
   }
   // Ids de setor compartilhado ativos (com ao menos um membro), na ordem dos setores da configuração.
   function setoresCompartilhados(config) {
