@@ -320,17 +320,17 @@
     const abertas = manuais.filter(u => !u.concluidaEm).sort((a, b) => (a.criadaEm || 0) - (b.criadaEm || 0));
     const recentes = manuais.filter(u => u.concluidaEm).sort((a, b) => b.concluidaEm - a.concluidaEm).slice(0, 8);
     const origem = u => (u.via === 'envio' ? ` <span class="muted small">(enviada por ${esc(nomeDe(u.remetente))})</span>` : u.via === 'lista' ? ' <span class="muted small">(da lista)</span>' : '');
-    const linha = u => `<tr><td class="mono">${esc(R.formatarCNJ(u.numero))}</td><td>${esc(nomeDe(u.responsavel))}${origem(u)}</td><td>${esc(u.motivo || '')}</td><td>${u.concluidaEm ? 'Concluída ' + dataBR(u.concluidaEm) : 'Aberta desde ' + dataBR(u.criadaEm)}</td>
+    const linha = u => `<tr><td class="mono">${esc(R.formatarCNJ(u.numero))}</td><td>${esc(P.rotuloDestino(u.responsavel))}${origem(u)}</td><td>${esc(u.motivo || '')}</td><td>${u.concluidaEm ? 'Concluída ' + dataBR(u.concluidaEm) : 'Aberta desde ' + dataBR(u.criadaEm)}</td>
       <td>${st.confirmarRemocao === u.id ? `<button class="btn perigo" data-acao="remover-urgencia" data-id="${esc(u.id)}">Confirmar</button>` : `<button class="btn" data-acao="pedir-remocao" data-id="${esc(u.id)}">Remover</button>`}</td></tr>`;
     const ur = st.novaUrgencia || {};
     const setorUrg = ur.setor || 'secretaria';
     const doSetor = pessoasDoDestino(setorUrg);
     const respOpc = doSetor.length
-      ? `<option value="">Escolha</option>` + doSetor.map(id => `<option value="${esc(id)}"${id === ur.responsavel ? ' selected' : ''}>${esc(nomeDe(id))}</option>`).join('')
+      ? `<option value="">Escolha</option>` + doSetor.map(id => `<option value="${esc(id)}"${id === ur.responsavel ? ' selected' : ''}>${esc(P.rotuloDestino(id))}</option>`).join('')
       : `<option value="">${setorUrg === DIRETORIA ? 'Cadastre o Diretor de Secretaria na configuração' : 'Nenhuma pessoa atende este setor — ajuste a configuração'}</option>`;
     return `<section class="painel largo" id="painel-urgencia">
       <h2>Incluir urgência</h2>
-      <p>A urgência vai para o topo da fila do responsável (servidor ou Diretor de Secretaria) e fica lá até ele marcar como concluída.</p>
+      <p>A urgência vai para o topo da fila do responsável (servidor ou Diretor de Secretaria) e fica lá até ele marcar como concluída. Em setor compartilhado, “Todos de …” coloca a urgência na fila de todos do setor, e ela sai para todos quando um concluir.</p>
       <form id="form-urgencia" class="campos">
         <label class="campo"><span>Número do processo</span><input type="text" id="urg-numero" class="mono" inputmode="numeric" placeholder="0000000-00.0000.0.00.0000" value="${esc(ur.numero || '')}" required></label>
         <label class="campo"><span>Setor</span><select id="urg-setor" data-desenhado="${esc(setorUrg)}">${SETORES.map(([id, n]) => `<option value="${id}"${id === setorUrg ? ' selected' : ''}>${n}</option>`).join('')}<option value="${DIRETORIA}"${setorUrg === DIRETORIA ? ' selected' : ''}>Diretor de Secretaria</option></select></label>
@@ -345,8 +345,9 @@
     </section>`;
   }
 
-  // Quem pode receber urgência em cada destino: pessoas do setor (pelas regras) ou o diretor de secretaria.
-  const pessoasDoDestino = setor => setor === DIRETORIA ? pessoas().filter(p => p.tipo === 'diretor').map(p => p.id) : R.pessoasDoSetor(setor, st.config || {});
+  // Quem pode receber urgência em cada destino: pessoas do setor (pelas regras; em setor compartilhado, também "todos do setor")
+  // ou o diretor de secretaria.
+  const pessoasDoDestino = setor => setor === DIRETORIA ? pessoas().filter(p => p.tipo === 'diretor').map(p => p.id) : P.destinosDoSetor(setor);
 
   async function aoIncluirUrgencia(ev) {
     ev.preventDefault();
@@ -360,7 +361,7 @@
         numero, responsavel, origem: 'gestor', motivo: $('#urg-motivo').value.trim() || null, item: Object.assign(await P.dadosForaDasFilas(numero), setor === DIRETORIA ? {} : { s: setor }), criada_por: st.email,
       });
       if (error) { if (error.code === '23505') { toast('Esse processo já está como urgência aberta para essa pessoa.'); return; } throw error; }
-      st.novaUrgencia = { setor }; toast('Urgência incluída para ' + nomeDe(responsavel) + '.');
+      st.novaUrgencia = { setor }; toast('Urgência incluída para ' + P.rotuloDestino(responsavel) + '.');
       await P.carregar(); render();
     } catch (e) { falha(e); }
   }
@@ -458,8 +459,9 @@
   function painelResumo() {
     const resumo = st.resumo || {};
     const conta = (lista, p) => st.filas.filter(r => r.lista === lista && r.pessoa === p).reduce((s, r) => s + (r.itens || []).length, 0);
-    const lista = [...pessoas(), { id: GESTOR_ID, nome: nomeDe(GESTOR_ID), tipo: 'gestor' }];
-    const linhas = lista.map(p => `<tr><td>${esc(p.nome)}${p.tipo && p.tipo !== 'servidor' ? ` <span class="muted small">(${esc((ROTULO_TIPO[p.tipo] || (p.tipo === 'gestor' ? 'fila própria, por etiqueta' : p.tipo)).toLowerCase())})</span>` : ''}${(resumo.fixos || {})[p.id] ? ' <span class="muted small">(lista própria)</span>' : ''}</td>
+    // Setor compartilhado: uma linha própria (a fila do setor, com as urgências enviadas a todos do setor).
+    const lista = [...pessoas(), ...P.idsSetores().map(id => ({ id, nome: nomeDe(id), tipo: 'setor' })), { id: GESTOR_ID, nome: nomeDe(GESTOR_ID), tipo: 'gestor' }];
+    const linhas = lista.map(p => `<tr><td>${esc(p.nome)}${p.tipo && p.tipo !== 'servidor' ? ` <span class="muted small">(${esc((ROTULO_TIPO[p.tipo] || (p.tipo === 'gestor' ? 'fila própria, por etiqueta' : p.tipo === 'setor' ? 'setor compartilhado' : p.tipo)).toLowerCase())})</span>` : ''}${(resumo.fixos || {})[p.id] ? ' <span class="muted small">(lista própria)</span>' : ''}</td>
       <td class="n">${conta('semanal', p.id)}</td>
       <td class="n">${P.filaDe(p.id).filter(l => l.tipo === 'urgente' && !l.concluido).length}</td>
       <td class="n">${st.devolucoes.filter(d => d.para === p.id && !d.concluidaEm).length}</td></tr>`).join('');
@@ -763,7 +765,8 @@
       <input type="text" id="cfg-p-nome-${i}" value="${esc(p.nome)}" aria-label="Nome">
       <select id="cfg-p-tipo-${i}" aria-label="Perfil">${opcoesTipo(p.tipo)}</select>
       <input type="text" id="cfg-p-email-${i}" value="${esc(p.email || '')}" aria-label="E-mail Google" inputmode="email" autocomplete="off" placeholder="E-mail Google (Gmail)">
-      <button class="btn" type="button" data-acao="cfg-remover-pessoa" data-i="${i}">Remover</button></div>`).join('');
+      <button class="btn" type="button" data-acao="cfg-remover-pessoa" data-i="${i}">Remover</button>
+      ${p.tipo === 'eventual' ? `<div class="marcar-cfg eventual-setores" role="group" aria-label="Setores de ${esc(p.nome)}"><span class="small muted">Setores em que trabalha:</span>${SETORES.map(([id, n]) => `<label><input type="checkbox" id="cfg-p-set-${i}-${id}"${(Array.isArray(p.setores) ? p.setores : R.SETORES_EVENTUAL_PADRAO).includes(id) ? ' checked' : ''}> ${n}</label>`).join('')}</div>` : ''}</div>`).join('');
     const outros = st.rascOutros || [];
     const opcPerfil = sel => PERFIS_OUTROS.map(id => `<option value="${id}"${sel === id ? ' selected' : ''}>${PERFIS[id]}</option>`).join('');
     const outrosH = outros.map((o, i) => {
@@ -774,13 +777,19 @@
       <input type="text" id="cfg-o-email-${i}" value="${esc(o.email || '')}" aria-label="E-mail Google" inputmode="email" autocomplete="off" placeholder="E-mail Google (Gmail)" ${eu ? 'disabled' : ''}>
       <button class="btn" type="button" data-acao="cfg-remover-outro" data-i="${i}" ${eu ? 'disabled data-balao="Seu próprio acesso não pode ser removido" data-balao-dir="dir" aria-description="Seu próprio acesso não pode ser removido"' : ''}>Remover</button></div>`;
     }).join('');
+    // Setor compartilhado (01/12/2026): os servidores marcados recebem a mesma lista, sem divisão por dígito.
+    const servidoresCfg = (c.pessoas || []).map((p, i) => [p, i]).filter(([p]) => (p.tipo || 'servidor') === 'servidor');
     const setoresH = SETORES.map(([id, nome]) => {
       const s = (c.setores || {})[id] || { modo: 'fixo', responsavel: '' };
+      const membrosS = new Set(s.pessoas || []);
       const corpo = s.modo === 'digito'
         ? `<div class="digitos">${Array.from({ length: 10 }, (_, d) => `<label><b>Dígito ${d}</b>${sel(`cfg-s-${id}-${d}`, (s.faixas || [])[d] || '', '—')}</label>`).join('')}</div>`
+        : s.modo === 'compartilhado'
+        ? `<p class="small muted">Os servidores marcados recebem todos os processos de ${esc(nome)}, na mesma lista. Quem concluiu, anotou ou enviou fica registrado em cada processo.</p>
+          <div class="marcar-cfg" role="group" aria-label="Servidores de ${esc(nome)}">${servidoresCfg.length ? servidoresCfg.map(([p, i]) => `<label><input type="checkbox" id="cfg-s-${id}-m-${i}"${membrosS.has(p.id) ? ' checked' : ''}> ${esc(p.nome)}</label>`).join('') : '<span class="small muted">Cadastre os servidores em “Pessoas com fila”.</span>'}</div>`
         : `<label class="campo"><span>Responsável</span>${sel(`cfg-s-${id}-resp`, s.responsavel || '', 'Escolha')}</label>`;
       return `<div class="setor-cfg"><div class="linha-botoes"><h3>${nome}</h3>
-        <select id="cfg-s-${id}-modo" aria-label="Forma de divisão de ${nome}"><option value="digito"${s.modo === 'digito' ? ' selected' : ''}>Dividir por dígito</option><option value="fixo"${s.modo !== 'digito' ? ' selected' : ''}>Um responsável</option></select></div>${corpo}</div>`;
+        <select id="cfg-s-${id}-modo" aria-label="Forma de divisão de ${nome}"><option value="digito"${s.modo === 'digito' ? ' selected' : ''}>Dividir por dígito</option><option value="fixo"${s.modo !== 'digito' && s.modo !== 'compartilhado' ? ' selected' : ''}>Um responsável</option><option value="compartilhado"${s.modo === 'compartilhado' ? ' selected' : ''}>Compartilhado (sem dígito)</option></select></div>${corpo}</div>`;
     }).join('');
     const regrasH = (c.regrasClasse || []).map((r, i) => `<div class="regra">
       <select id="cfg-r-campo-${i}" aria-label="Verificar"><option value="classe"${r.campo !== 'etiqueta' ? ' selected' : ''}>Classe</option><option value="etiqueta"${r.campo === 'etiqueta' ? ' selected' : ''}>Etiqueta</option></select>
@@ -896,6 +905,8 @@
       const nome = val(`cfg-p-nome-${i}`); if (nome != null && nome.trim()) p.nome = nome.trim();
       const tipo = val(`cfg-p-tipo-${i}`); if (tipo) p.tipo = tipo;
       const email = val(`cfg-p-email-${i}`); if (email != null) p.email = email.trim();
+      // Servidor eventual: setores marcados (as caixas só existem para quem já estava como eventual na tela).
+      if (document.getElementById(`cfg-p-set-${i}-${SETORES[0][0]}`)) p.setores = SETORES.map(([id]) => id).filter(id => { const el = document.getElementById(`cfg-p-set-${i}-${id}`); return el && el.checked; });
     });
     (st.rascOutros || []).forEach((o, i) => {
       const nome = val(`cfg-o-nome-${i}`); if (nome != null) o.nome = nome.trim();
@@ -936,6 +947,10 @@
       const atual = c.setores[id] || {};
       if (atual.modo === 'digito' && document.getElementById(`cfg-s-${id}-0`)) atual.faixas = Array.from({ length: 10 }, (_, d) => val(`cfg-s-${id}-${d}`) || '');
       if (atual.modo !== 'digito' && document.getElementById(`cfg-s-${id}-resp`)) atual.responsavel = val(`cfg-s-${id}-resp`) || '';
+      // Membros do setor compartilhado: só lidos se as caixas estão na tela (o setor já estava como compartilhado).
+      if (atual.modo === 'compartilhado' && document.querySelector(`[id^="cfg-s-${id}-m-"]`)) {
+        atual.pessoas = (c.pessoas || []).filter((p, i) => { const el = document.getElementById(`cfg-s-${id}-m-${i}`); return el && el.checked; }).map(p => p.id);
+      }
       atual.modo = modo;
       if (modo === 'digito' && !Array.isArray(atual.faixas)) atual.faixas = Array(10).fill('');
       c.setores[id] = atual;
@@ -956,6 +971,19 @@
     for (const [k, padrao, rot] of [['retornoUrgente', 15, 'urgentes'], ['retornoDemais', 30, 'prioritários e demais']]) {
       if (c[k] == null) c[k] = padrao;
       if (!Number.isInteger(c[k]) || c[k] < 1 || c[k] > 90) { toast(`O prazo de retorno dos ${rot} deve ser um número inteiro de 1 a 90 dias.`); return; }
+    }
+    // Setor compartilhado: só servidores cadastrados, e ao menos um (sem ninguém, os processos ficariam sem responsável).
+    const idsServ = new Set((c.pessoas || []).filter(p => (p.tipo || 'servidor') === 'servidor').map(p => p.id));
+    for (const [id, nome] of SETORES) {
+      const s = (c.setores || {})[id];
+      if (!s || s.modo !== 'compartilhado') continue;
+      s.pessoas = (s.pessoas || []).filter(p => idsServ.has(p));
+      if (!s.pessoas.length) { toast(`Marque ao menos um servidor no setor ${nome}, que está como compartilhado.`); return; }
+    }
+    // Servidor eventual sem setor marcado não veria nada na aba Eventual.
+    for (const p of c.pessoas || []) {
+      if (p.tipo !== 'eventual') { delete p.setores; continue; }
+      if (Array.isArray(p.setores) && !p.setores.length) { toast(`Marque ao menos um setor para ${p.nome}, que é servidor eventual.`); return; }
     }
     const desejados = [];
     const vistos = new Set();
@@ -1074,7 +1102,7 @@
     else if (id === 'tf-filtro-painel') { st.filtroTabela.painel = e.target.value; render(); }
     else if (id === 'urg-setor') sugerirResponsavel();
     else if (id === 'urg-resp' || id === 'urg-motivo') st.novaUrgencia = Object.assign(st.novaUrgencia || {}, { responsavel: $('#urg-resp').value, motivo: $('#urg-motivo').value });
-    else if (/^cfg-s-.*-modo$/.test(id) || /^cfg-o-perfil-\d+$/.test(id)) { lerRascunho(); render(); }   // o perfil Magistrado(a) mostra o seletor titular/substituta; o Visitante, a caixa "Vê a Produtividade"
+    else if (/^cfg-s-.*-modo$/.test(id) || /^cfg-o-perfil-\d+$/.test(id) || /^cfg-p-tipo-\d+$/.test(id)) { lerRascunho(); render(); }   // o perfil Magistrado(a) mostra o seletor titular/substituta; o Visitante, a caixa "Vê a Produtividade"; o Servidor eventual, as caixas de setores
     else if (/^cfg-v-tipo-\d+$/.test(id)) {
       lerRascunho();
       const v = st.rascunho.visoes[Number(id.split('-').pop())];

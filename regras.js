@@ -468,24 +468,61 @@
     const s = (cfg.setores || {})[setor];
     if (!s) return { pessoa: null, motivo: 'setor sem regra' };
     if (s.modo === 'fixo') return s.responsavel ? { pessoa: s.responsavel, motivo: 'responsável do setor' } : { pessoa: null, motivo: 'setor sem responsável' };
+    // Setor compartilhado: a lista inteira vai para a fila do setor (id interno), que todos os membros veem.
+    if (s.modo === 'compartilhado') return membrosDoSetor(setor, cfg).length ? { pessoa: idSetor(setor), motivo: 'setor compartilhado' } : { pessoa: null, motivo: 'setor sem responsável' };
     const d = digito(item && item.n);
     if (d == null) return { pessoa: null, motivo: 'número inválido' };
     const p = (s.faixas || [])[d];
     return p ? { pessoa: p, motivo: 'dígito ' + d } : { pessoa: null, motivo: 'dígito ' + d + ' sem responsável' };
   }
 
-  // Quem atende o setor: faixas de dígito ou responsável fixo, mais exceções exclusivas do setor.
+  // ---------- setor compartilhado (01/12/2026) ----------
+  // Dois ou mais servidores dividem um setor sem dígito: a lista fica numa fila do setor, com dono interno fixo
+  // ("__setor_<id>", como o "__gestor"), e cada membro a vê na própria aba Fila. Quem trabalhou fica nas marcas.
+  const PREFIXO_SETOR = '__setor_';
+  const idSetor = setor => PREFIXO_SETOR + setor;
+  const ehIdSetor = id => typeof id === 'string' && id.startsWith(PREFIXO_SETOR);
+  const setorDoId = id => (ehIdSetor(id) ? id.slice(PREFIXO_SETOR.length) : '');
+  // Membros (servidores marcados no setor compartilhado), na ordem de "Pessoas com fila"; só os que ainda estão cadastrados.
+  function membrosDoSetor(setor, config) {
+    const cfg = config || {};
+    const s = (cfg.setores || {})[setor];
+    if (!s || s.modo !== 'compartilhado') return [];
+    const marcados = new Set(s.pessoas || []);
+    return (cfg.pessoas || []).filter(p => p && marcados.has(p.id)).map(p => p.id);
+  }
+  // Setores compartilhados de que a pessoa é membro.
+  function setoresCompartilhadosDe(pessoa, config) {
+    const cfg = config || {};
+    return Object.keys(cfg.setores || {}).filter(id => membrosDoSetor(id, cfg).includes(pessoa));
+  }
+  // Setores do servidor eventual: os marcados pelo Gestor; sem a marcação (cadastro anterior a 01/12/2026), Comunicação e Pagamentos.
+  const SETORES_EVENTUAL_PADRAO = ['comunicacao', 'pagamentos'];
+  function setoresDoEventual(pessoa, config) {
+    const p = ((config && config.pessoas) || []).find(x => x && x.id === pessoa);
+    if (!p || p.tipo !== 'eventual') return [];
+    return Array.isArray(p.setores) ? p.setores.slice() : SETORES_EVENTUAL_PADRAO.slice();
+  }
+  // Ids de setor compartilhado ativos (com ao menos um membro), na ordem dos setores da configuração.
+  function setoresCompartilhados(config) {
+    const cfg = config || {};
+    return Object.keys(cfg.setores || {}).filter(id => membrosDoSetor(id, cfg).length);
+  }
+
+  // Quem atende o setor: faixas de dígito, responsável fixo ou membros do setor compartilhado, mais exceções exclusivas do setor
+  // e os servidores eventuais que têm o setor. Nunca devolve o id interno do setor (para isso, setoresCompartilhados).
   function pessoasDoSetor(setor, config) {
     const cfg = config || {};
     const s = (cfg.setores || {})[setor];
     const ids = new Set();
     if (s && s.modo === 'digito') (s.faixas || []).forEach(p => p && ids.add(p));
+    else if (s && s.modo === 'compartilhado') membrosDoSetor(setor, cfg).forEach(p => ids.add(p));
     else if (s && s.responsavel) ids.add(s.responsavel);
     for (const r of cfg.regrasClasse || []) {
       if (r && r.responsavel && r.setores && r.setores.length && r.setores.includes(setor)) ids.add(r.responsavel);
     }
-    // Servidor eventual: pode receber urgência de Comunicação e Pagamentos, sem ter dígito nem responsabilidade fixa.
-    if (setor === 'comunicacao' || setor === 'pagamentos') for (const p of cfg.pessoas || []) if (p && p.tipo === 'eventual') ids.add(p.id);
+    // Servidor eventual: pode receber urgência dos setores dele, sem ter dígito nem responsabilidade fixa.
+    for (const p of cfg.pessoas || []) if (p && p.tipo === 'eventual' && setoresDoEventual(p.id, cfg).includes(setor)) ids.add(p.id);
     const ordem = (cfg.pessoas || []).map(p => p.id);
     return [...ids].sort((a, b) => (ordem.indexOf(a) + 1 || 999) - (ordem.indexOf(b) + 1 || 999));
   }
@@ -1109,7 +1146,8 @@
 
   root.Regras = {
     lerCsv, lerLinhasCsv, lerData, digito, formatarCNJ, setorPainelDe, temEtiqueta, casaPadrao, mapaTarefas, tipoTarefa, tipoItem, prioridadeDaEtiqueta, regrasDoSetor, causasDeEtiqueta, causasDeClasse, resolverClasse, reconverterClasse, etiquetasQueCasam, criteriosItem, magistradoDeCargo,
-    atribuir, setorPorExcecao, causaExcecao, pessoasDoSetor, excecaoSemSetor, SETOR_SEM_PAINEL, prepararLista, prepararEspeciais, guardarAnotados, antesDoPrazo, estadoAnotacoes, conclusaoReaberta, marcasVigentes, concluidoAposAnotacao, temAnotacaoNova, carimboAnotacao, textoAnotacoes, ETIQUETA_GESTOR_PADRAO, GESTOR_ID, etiquetasFiltro, resumirJD, partesJD, balaoJD, elegivelPJE1, SITUACOES_PJE1, CAB_PJE1, resumirPJE1, partesPJE1, balaoPJE1, prcPJE1, casaJD, fatiar, podarMarcas, marcaVencida, montarFila, linhasPorSetor, setorDosParados, SETOR_SEM_CADASTRO, comparar, chaveItem,
+    atribuir, setorPorExcecao, causaExcecao, pessoasDoSetor, excecaoSemSetor,
+    idSetor, ehIdSetor, setorDoId, membrosDoSetor, setoresCompartilhadosDe, setoresDoEventual, setoresCompartilhados, SETORES_EVENTUAL_PADRAO, SETOR_SEM_PAINEL, prepararLista, prepararEspeciais, guardarAnotados, antesDoPrazo, estadoAnotacoes, conclusaoReaberta, marcasVigentes, concluidoAposAnotacao, temAnotacaoNova, carimboAnotacao, textoAnotacoes, ETIQUETA_GESTOR_PADRAO, GESTOR_ID, etiquetasFiltro, resumirJD, partesJD, balaoJD, elegivelPJE1, SITUACOES_PJE1, CAB_PJE1, resumirPJE1, partesPJE1, balaoPJE1, prcPJE1, casaJD, fatiar, podarMarcas, marcaVencida, montarFila, linhasPorSetor, setorDosParados, SETOR_SEM_CADASTRO, comparar, chaveItem,
     paraPlanilha, tarefasParaPlanilha, slug, normTexto, soDigitos, chaveEmail, emailConcluido, pedidoDespacho,
     lerAnalise, analiseDesatualizada, classificarAnalises, mdParaHtml, LIMITE_ANALISE,
     lerRecomendacao, recomendacaoDesatualizada, LIMITE_RECOMENDACAO,

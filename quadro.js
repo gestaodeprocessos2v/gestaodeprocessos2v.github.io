@@ -11,7 +11,11 @@
     ['pagamentos', 'Pagamentos'], ['pericia', 'Perícia'], ['audiencia', 'Audiência'],
   ];
   const NOME_SETOR = Object.fromEntries(SETORES);
+  // Setores do servidor eventual sem marcação no cadastro (anterior a 01/12/2026); igual a Regras.SETORES_EVENTUAL_PADRAO.
   const SETORES_EVENTUAL = ['comunicacao', 'pagamentos'];
+  const setoresDoEventual = (geral, pessoa) => { const p = ((geral && geral.pessoas) || []).find(x => x && x.id === pessoa); return p && Array.isArray(p.setores) ? p.setores : SETORES_EVENTUAL; };
+  // Membros de um setor compartilhado: os marcados que ainda estão cadastrados, na ordem de "Pessoas com fila".
+  const membrosDe = (geral, s) => { const m = new Set((s && s.pessoas) || []); return ((geral && geral.pessoas) || []).filter(p => p && m.has(p.id)).map(p => p.id); };
   const COM_FILA = ['servidor', 'estagiario', 'residente', 'diretor', 'eventual'];
 
   // Seções do quadro, na ordem em que aparecem.
@@ -44,13 +48,13 @@
     return listaE(partes);
   }
 
-  // Setores em que a pessoa recebe processos pela divisão (algarismo ou responsável fixo).
+  // Setores em que a pessoa recebe processos pela divisão (algarismo, responsável fixo ou setor compartilhado).
   function setoresDaPessoa(geral, pessoa) {
     const out = [];
     for (const [id] of SETORES) {
       const s = ((geral && geral.setores) || {})[id];
       if (!s) continue;
-      if (s.modo === 'fixo' ? s.responsavel === pessoa : (s.faixas || []).includes(pessoa)) out.push(id);
+      if (s.modo === 'fixo' ? s.responsavel === pessoa : s.modo === 'compartilhado' ? membrosDe(geral, s).includes(pessoa) : (s.faixas || []).includes(pessoa)) out.push(id);
     }
     return out;
   }
@@ -77,19 +81,27 @@
     const recado = String(d.recado || '').trim();
     if (recado) add('recado', 'recado', recado);
 
-    // Setores que interessam: os da pessoa (para servidor eventual, Comunicação e Pagamentos); na visão geral, todos.
+    // Setores que interessam: os da pessoa (para servidor eventual, os marcados no cadastro dele); na visão geral, todos.
     let setores = todos ? SETORES.map(s => s[0]) : setoresDaPessoa(geral, pessoa);
-    if (!todos && perfil === 'eventual') setores = [...new Set([...setores, ...SETORES_EVENTUAL])];
+    const doEventual = perfil === 'eventual' ? SETORES.map(s => s[0]).filter(id => setoresDoEventual(geral, pessoa).includes(id)) : [];
+    if (!todos && perfil === 'eventual') setores = [...new Set([...setores, ...doEventual])];
 
     // ---- Quais processos são seus ----
     if (!todos) {
       if (perfil === 'eventual') {
-        add('seus', 'eventual', 'Você vê os processos de Comunicação e Pagamentos de todos os servidores (aba Eventual) e pode receber urgências desses setores.');
+        const nomesEv = listaE(doEventual.map(nomeSetor));
+        add('seus', 'eventual', doEventual.length
+          ? 'Você vê os processos de ' + nomesEv + ' de todos os servidores (aba Eventual). Pode concluir, anotar e enviar, e pode receber urgências desses setores.'
+          : 'Nenhum setor está marcado no seu cadastro. Peça ao Gestor para marcar os setores em que você trabalha.', 'eventual:' + doEventual.join(','));
       }
       for (const id of setoresDaPessoa(geral, pessoa)) {
         const s = geral.setores[id];
         if (s.modo === 'fixo') add('seus', 'setor:' + id, 'Todos os processos das tarefas de ' + nomeSetor(id) + '.', 'fixo:' + id);
-        else {
+        else if (s.modo === 'compartilhado') {
+          const outros = membrosDe(geral, s).filter(p => p !== pessoa);
+          add('seus', 'setor:' + id, 'Todos os processos das tarefas de ' + nomeSetor(id) + (outros.length ? ', na mesma lista de ' + listaE(outros.map(p => nomes[p] || 'outra pessoa')) : '') + ' (setor compartilhado, sem divisão por algarismo). Quem concluiu, anotou ou enviou fica registrado no processo, e o concluído sai da lista de todos.',
+            'comp:' + id + ':' + outros.join(','));   // sem os nomes: renomear alguém não é mudança de regra
+        } else {
           const ds = (s.faixas || []).map((p, i) => (p === pessoa ? i : -1)).filter(i => i >= 0);
           add('seus', 'setor:' + id, 'Processos das tarefas de ' + nomeSetor(id) + ' cujo 7º algarismo do número é ' + faixasTexto(ds) + '.', 'digito:' + id + ':' + ds.join(','));
         }
@@ -118,7 +130,7 @@
       });
       if (!itens.some(x => x.secao === 'seus')) add('seus', 'nenhuma', 'No momento nenhuma regra de distribuição aponta para você. Os processos chegam por envio de urgência ou de devolução.');
     } else {
-      add('seus', 'divisao', 'Cada setor é dividido entre os servidores pelo 7º algarismo do número do processo, ou tem um responsável fixo. Exceções por classe ou etiqueta valem antes da divisão (a primeira que casar decide).');
+      add('seus', 'divisao', 'Cada setor é dividido entre os servidores pelo 7º algarismo do número do processo, tem um responsável fixo ou é compartilhado (os servidores do setor recebem a mesma lista). Exceções por classe ou etiqueta valem antes da divisão (a primeira que casar decide).');
     }
 
     // ---- O que aparece primeiro (fixo no código) ----
