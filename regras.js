@@ -283,7 +283,7 @@
     }
     return {
       itens,
-      reconhecidas: cabecalho.filter((h, i) => campos[i]),
+      reconhecidas: cabecalho.filter((_h, i) => campos[i]),
       ignoradas: cabecalho.filter((h, i) => !campos[i] && h),
       semData: itens.filter(i => i.ch == null).length,
     };
