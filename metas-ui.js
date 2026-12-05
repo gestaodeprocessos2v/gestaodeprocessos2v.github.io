@@ -110,7 +110,8 @@
   }
   async function garantirOutros() {
     const m = st.metas;
-    if (m.carregandoOutros || (m.outrosLido && Date.now() - m.outrosLido < 5 * 60000)) return;
+    // Com o placar de versões (atualizacao.js), só relê quando a chave "fora_vara" avisa mudança (que zera outrosLido).
+    if (m.carregandoOutros || (m.outrosLido && (st.versoes || Date.now() - m.outrosLido < 5 * 60000))) return;
     m.carregandoOutros = true; const antes = m.outrosEm;
     await carregarOutros(); m.carregandoOutros = false;
     if (m.outrosEm !== antes && st.area === 'metas' && st.abaMetas === 'pendentes') render();

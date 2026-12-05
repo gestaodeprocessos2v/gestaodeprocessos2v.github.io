@@ -125,6 +125,19 @@ select hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; height:
 .sou { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; }   /* ocupa o resto da 1ª linha: o Sair vai para o canto direito */
 .sou .btn.sair { margin-left: auto; }
 .sou label { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--band-muted); }
+/* Sinal da atualização automática (atualizacao.js), ao lado do Sair. As cores são as mesmas nos dois temas: ficam sobre a
+   barra verde (topo) e sobre o cartão claro ou escuro da "Situação dos dados", sempre com o anel branco translúcido. */
+.ao-vivo { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; margin-left: auto; }
+.ao-vivo:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.ao-vivo[data-balao]::after { bottom: auto; top: calc(100% + 6px); }   /* na barra verde fixa: o balão abre para baixo */
+.sou .ao-vivo:not([hidden]) + .btn.sair { margin-left: 0; }
+.ao-vivo-ponto { display: inline-block; width: 10px; height: 10px; border-radius: 999px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .55); vertical-align: middle; }
+.ao-vivo-ponto.verde { background: #4cc56a; }
+.ao-vivo-ponto.ambar { background: #f2a93b; }
+.ao-vivo-ponto.vermelho { background: #ef5a4a; }
+.ao-vivo-ponto.neutro { background: #b9c4c0; }
+.ao-vivo-situacao { margin-top: 12px; display: grid; gap: 6px; }
+.ao-vivo-situacao p { margin: 0; }
 .abas { display: flex; gap: 4px; flex: 1 1 100%; margin-left: 0; padding: 3px; border-radius: 10px; background: var(--band-2); }   /* 2ª linha da barra, de ponta a ponta */
 /* Fila de Trabalho, Metas CNJ e Produtividade (classe "compacto" no topo, app.js): barra de uma linha só, como antes de 23/11/2026:
    abas à direita, na mesma linha do título, e o Sair ao lado do nome */

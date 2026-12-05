@@ -432,6 +432,7 @@
     return `<section class="painel largo${algumVelho ? ' alerta' : ''}" id="painel-situacao-dados">
       <h2>Situação dos dados</h2>
       <div class="tabela-wrap"><table><thead><tr><th>Fonte</th><th>Prazo</th><th>Último envio</th><th>Há</th></tr></thead><tbody>${linhas}</tbody></table></div>
+      ${P.situacaoAoVivoHTML ? P.situacaoAoVivoHTML() : ''}
     </section>`;
   }
 

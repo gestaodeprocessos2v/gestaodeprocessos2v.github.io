@@ -1156,7 +1156,31 @@
     return semAcento(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pessoa';
   }
 
+  // Conclusões (tabela marcas) na forma da tela: { pessoa: { chave: { em, dev, item, desfeito, por } } }.
+  // Funde as linhas lidas (todas, ou só as alteradas desde a última leitura) no que já existe, sem alterar o original, e tira
+  // as anteriores a "desde" (ms; o painel guarda 95 dias). Devolve também a maior alteração lida (alterado_em, em ms), que
+  // marca de onde começa a próxima leitura. Ler a mesma linha duas vezes não muda nada.
+  function fundirMarcas(atual, linhas, desde) {
+    const ms = v => (v ? Date.parse(v) : null);
+    const marcas = {};
+    for (const [p, m] of Object.entries(atual || {})) marcas[p] = Object.assign({}, m);
+    let ate = null;
+    for (const r of linhas || []) {
+      (marcas[r.pessoa] = marcas[r.pessoa] || {})[r.chave] = { em: ms(r.em), dev: !!r.devolvido, item: r.item || null, desfeito: !!r.desfeito, por: r.concluida_por || null };
+      const a = ms(r.alterado_em);
+      if (a != null && (ate == null || a > ate)) ate = a;
+    }
+    if (desde != null) {
+      for (const [p, m] of Object.entries(marcas)) {
+        for (const [k, v] of Object.entries(m)) if (v.em != null && v.em < desde) delete m[k];
+        if (!Object.keys(m).length) delete marcas[p];
+      }
+    }
+    return { marcas, ate };
+  }
+
   root.Regras = {
+    fundirMarcas,
     lerCsv, lerLinhasCsv, lerData, digito, formatarCNJ, setorPainelDe, temEtiqueta, casaPadrao, mapaTarefas, tipoTarefa, tipoItem, prioridadeDaEtiqueta, regrasDoSetor, causasDeEtiqueta, causasDeClasse, resolverClasse, reconverterClasse, etiquetasQueCasam, criteriosItem, magistradoDeCargo,
     atribuir, setorPorExcecao, causaExcecao, pessoasDoSetor, excecaoSemSetor,
     grupoDoSetor, gruposDe, colegasDe, setoresDoEventual, SETORES_EVENTUAL_PADRAO, SETOR_SEM_PAINEL, prepararLista, prepararEspeciais, guardarAnotados, antesDoPrazo, estadoAnotacoes, conclusaoReaberta, marcasVigentes, concluidoAposAnotacao, temAnotacaoNova, carimboAnotacao, textoAnotacoes, ETIQUETA_GESTOR_PADRAO, GESTOR_ID, etiquetasFiltro, resumirJD, partesJD, balaoJD, elegivelPJE1, SITUACOES_PJE1, CAB_PJE1, resumirPJE1, partesPJE1, balaoPJE1, prcPJE1, casaJD, fatiar, podarMarcas, marcaVencida, montarFila, linhasPorSetor, setorDosParados, SETOR_SEM_CADASTRO, comparar, chaveItem,

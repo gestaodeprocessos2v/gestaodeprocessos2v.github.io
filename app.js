@@ -33,6 +33,7 @@
     resumo: null, jd: null,
     filas: [], urgencias: [], devolucoes: [], marcas: {}, anotacoes: {}, dispensas: {}, acessos: [], negados: [],
     ver: 0, cache: { ver: -1, m: {} },
+    versoes: null, marcasAte: null, urgRows: [], carregadoEm: 0, atualizacaoCfg: {},
     aba: 'fila', verComo: '', area: 'fila', menuAreas: false,
     abaMetas: 'visao', abaProd: 'resumo', prod: null, abaEmails: 'emsub', emails: null, ajuda: null, metas: { envios: [], pend: null, pendEnvio: null, carregando: false, erro: false }, fMetas: { meta: '', inst: '', busca: '', limite: 300 }, metasImp: null, fParados: { setor: 'secretaria', servidor: '', limite: 120, todos: false, ordem: 'dias', dir: -1, magOff: null }, fInspecao: { lista: '', prio: '', setor: '', ordem: 'prio', dir: 1, limite: 300, magOff: null }, inspecao: null, abaInspecao: 'inslista', inspUrg: new Map(), inspUrgDe: undefined,
     vis: {
@@ -189,7 +190,9 @@
   }
 
   function reiniciarEstado() {
+    if (window.PAINEL.desligarAoVivo) window.PAINEL.desligarAoVivo();
     Object.assign(st, {
+      versoes: null, marcasAte: null, urgRows: [], carregadoEm: 0, atualizacaoCfg: {},
       email: '', perfil: '', nome: '', pessoa: '', magistrado: '', verProd: false, fMetas: { meta: '', inst: '', busca: '', limite: 300 }, config: null, rascunho: null, tarefas: [], mapaTarefas: new Map(), rascTarefas: null,
       tarefasAlteradas: false, resumo: null, filas: [], urgencias: [], devolucoes: [], marcas: {}, anotacoes: {}, dispensas: {}, acessos: [], negados: [],
       anotando: null, confirmaNota: null, devolvendo: null, modal: null, importacao: null,
@@ -226,7 +229,10 @@
       st.ultimaVisita = visto || Date.now() - DIA;
       guardar('fila.visita.' + st.email, String(Date.now()));
       await carregar();
+      // Tempo real com o token de quem entrou (canais privados e RLS); a biblioteca renova sozinha quando o token muda.
+      try { if (st.sb.realtime && session.access_token) st.sb.realtime.setAuth(session.access_token); } catch (e) { console.warn(e); }
       if (window.PAINEL.ligarComunicados) window.PAINEL.ligarComunicados();
+      if (window.PAINEL.ligarAoVivo) window.PAINEL.ligarAoVivo();
       const abas = abasDisponiveis();
       const salva = ler('fila.aba.' + st.email);
       st.aba = abas.includes(salva) ? salva : abas[0];
@@ -384,28 +390,23 @@
   const COL_ANOT = 'id,pessoa,numero,autor_email,autor_pessoa,autor_nome,texto,em,editada_em,reabre';
   const anotDe = r => ({ id: r.id, pessoa: r.pessoa, numero: r.numero, autorEmail: r.autor_email, autorPessoa: r.autor_pessoa, autorNome: r.autor_nome, texto: r.texto, em: ms(r.em), editadaEm: ms(r.editada_em), reabre: r.reabre });
 
-  async function carregar() {
-    const sb = st.sb;
-    const desdeConcl = iso(Date.now() - 35 * DIA), desdeMarcas = iso(Date.now() - 95 * DIA);
-    const gestor = st.perfil === 'gestor';
-    const [cfg, filas, urg, dev, marcas, anotacoes, dispensas, acessos, negados] = await Promise.all([
-      sb.from('config').select('chave,valor,atualizado_em'),
-      todas((a, b) => sb.from('filas').select('lista,pessoa,itens,importado_em').order('lista').order('pessoa').range(a, b)),
-      todas((a, b) => sb.from('urgencias').select('*').or(`concluida_em.is.null,concluida_em.gte.${desdeConcl}`).order('id').range(a, b)),
-      todas((a, b) => sb.from('devolucoes').select('*').or(`concluida_em.is.null,concluida_em.gte.${desdeConcl}`).order('id').range(a, b)),
-      todas((a, b) => sb.from('marcas').select('pessoa,chave,em,devolvido,item,desfeito,concluida_por').gte('em', desdeMarcas).order('pessoa').order('chave').range(a, b)),
-      todas((a, b) => sb.from('anotacoes').select(COL_ANOT).order('id').range(a, b)),
-      todas((a, b) => sb.from('anotacoes_dispensa').select('pessoa,numero,em').order('pessoa').order('numero').range(a, b)),
-      gestor ? todas((a, b) => sb.from('acesso').select('email,nome,perfil,pessoa_id,magistrado,ver_produtividade').order('email').range(a, b)) : Promise.resolve([]),
-      gestor ? sb.from('acessos_negados').select('email,em').order('em', { ascending: false }).limit(200) : Promise.resolve({ data: [] }),
-    ]);
+  // ---------- carga por partes (dezembro de 2026, para reduzir o Egress do Supabase) ----------
+  // carregar() lê tudo (ao entrar, no F5 e depois das gravações do Gestor). Depois disso, atualizacao.js recebe pelo tempo real
+  // o aviso de qual grupo de dados mudou (placar painel_versoes, sql/painel_versoes.sql) e chama carregarParte(chave), que relê
+  // só aquele grupo. As conclusões (marcas) são lidas aos pedaços: só as linhas alteradas desde a última leitura.
+  const COL_MARCAS = 'pessoa,chave,em,devolvido,item,desfeito,concluida_por,alterado_em';
+  const desdeConcl = () => iso(Date.now() - 35 * DIA);
+
+  // Placar de versões. null = tabela indisponível (aí atualizacao.js volta ao jeito antigo, com recarga completa).
+  async function lerVersoes() {
+    const { data, error } = await st.sb.from('painel_versoes').select('chave,versao');
+    if (error) { console.warn('Placar de versões indisponível', error); return null; }
+    return Object.fromEntries((data || []).map(r => [r.chave, Number(r.versao)]));
+  }
+
+  async function lerConfig() {
+    const cfg = await st.sb.from('config').select('chave,valor,atualizado_em');
     if (cfg.error) throw cfg.error;
-    if (negados.error) throw negados.error;
-    // Metas CNJ: só o histórico dos envios (pequeno); a lista de pendentes é carregada quando a aba Pendentes é aberta.
-    if (PERFIS_METAS.includes(st.perfil)) {
-      const m = await sb.from('metas_envios').select('id,enviado_em,enviado_por,carga_bi,resumo,n_pendentes,arquivos').order('carga_bi', { ascending: false }).limit(120);
-      if (m.error) { console.error(m.error); st.metas.erro = true; } else { st.metas.erro = false; st.metas.envios = m.data || []; }
-    }
     const porChave = Object.fromEntries((cfg.data || []).map(r => [r.chave, r]));
     st.config = porChave.geral ? porChave.geral.valor : null;
     if (!st.rascunho && st.config) st.rascunho = JSON.parse(JSON.stringify(st.config));
@@ -414,16 +415,7 @@
     // Etiquetas e classes com caráter de urgência ou prioridade (Gestão): [{ k: 'etiqueta' | 'classe', e, t: 'urgente' | 'prioritaria', cod, d, s }]
     st.etiquetasPrioridade = porChave.etiquetas_prioridade ? (porChave.etiquetas_prioridade.valor.itens || []) : [];
     if (!st.etPriAlteradas) st.rascEtPri = JSON.parse(JSON.stringify(st.etiquetasPrioridade));
-    // Tabela de classes (só o Gestor lê): converte a classe digitada em nome por extenso e sigla. Se falhar, a tela segue sem ela.
-    if (gestor) {
-      const cl = await sb.from('classe_processual').select('codigo,descricao,abreviacao,situacao').order('codigo');
-      if (cl.error) { console.warn('Tabela de classes indisponível', cl.error); st.classesProc = []; } else st.classesProc = cl.data || [];
-    }
-    // Cadastros de classe: nome e sigla acompanham a tabela de classes (reconverte pelo código gravado).
-    if (gestor && st.classesProc.length) {
-      st.etiquetasPrioridade = st.etiquetasPrioridade.map(x => { const c = R.reconverterClasse(x, st.classesProc); return c ? Object.assign({}, x, { e: c.d, d: c.d, s: c.s }) : x; });
-      if (!st.etPriAlteradas) st.rascEtPri = JSON.parse(JSON.stringify(st.etiquetasPrioridade));
-    }
+    aplicarClasses();
     st.mapaTarefas = R.mapaTarefas(st.tarefas);
     if (!st.tarefasAlteradas) st.rascTarefas = JSON.parse(JSON.stringify(st.tarefas));
     st.resumo = porChave.resumo ? porChave.resumo.valor : null;
@@ -433,12 +425,39 @@
     st.recadoQuadro = porChave.recado && porChave.recado.valor ? String(porChave.recado.valor.texto || '') : '';
     // Dica do dia (dicas-ui.js): lista escrita pelo Gestor, na ordem em que aparece.
     st.dicas = porChave.dicas && porChave.dicas.valor && Array.isArray(porChave.dicas.valor.lista) ? porChave.dicas.valor.lista.filter(d => d && d.id && String(d.texto || '').trim()) : [];
-    st.filas = filas;
-    // extra: cargo judicial, classe e tarefa do processo, para a urgência incluída pelo número (que grava só número e setor)
-    // mostrar a letra T/S mesmo quando o processo não está na lista de quem a recebe. Vem das filas de todos e, se não estiver
-    // em nenhuma, do que foi guardado ao incluir (item.fv, tirado de fora_vara). Os dados da própria lista e do item valem mais.
+    // Interruptor do tempo real (Painel do Gestor → Situação dos dados): { tempoReal: false } desliga o canal (atualizacao.js).
+    st.atualizacaoCfg = porChave.atualizacao && porChave.atualizacao.valor ? porChave.atualizacao.valor : {};
+  }
+
+  // Tabela de classes (só o Gestor lê): converte a classe digitada em nome por extenso e sigla. Se falhar, a tela segue sem ela.
+  async function lerClasses() {
+    if (st.perfil !== 'gestor') return;
+    const cl = await st.sb.from('classe_processual').select('codigo,descricao,abreviacao,situacao').order('codigo');
+    if (cl.error) { console.warn('Tabela de classes indisponível', cl.error); st.classesProc = []; } else st.classesProc = cl.data || [];
+    aplicarClasses();
+  }
+  // Cadastros de classe: nome e sigla acompanham a tabela de classes (reconverte pelo código gravado).
+  function aplicarClasses() {
+    if (st.perfil !== 'gestor' || !st.classesProc.length) return;
+    st.etiquetasPrioridade = st.etiquetasPrioridade.map(x => { const c = R.reconverterClasse(x, st.classesProc); return c ? Object.assign({}, x, { e: c.d, d: c.d, s: c.s }) : x; });
+    if (!st.etPriAlteradas) st.rascEtPri = JSON.parse(JSON.stringify(st.etiquetasPrioridade));
+  }
+
+  async function lerFilas() {
+    st.filas = await todas((a, b) => st.sb.from('filas').select('lista,pessoa,itens,importado_em').order('lista').order('pessoa').range(a, b));
+    montarUrgencias();   // o "extra" das urgências vem das filas
+  }
+
+  async function lerUrgencias() {
+    st.urgRows = await todas((a, b) => st.sb.from('urgencias').select('*').or(`concluida_em.is.null,concluida_em.gte.${desdeConcl()}`).order('id').range(a, b));
+    montarUrgencias();
+  }
+  // extra: cargo judicial, classe e tarefa do processo, para a urgência incluída pelo número (que grava só número e setor)
+  // mostrar a letra T/S mesmo quando o processo não está na lista de quem a recebe. Vem das filas de todos e, se não estiver
+  // em nenhuma, do que foi guardado ao incluir (item.fv, tirado de fora_vara). Os dados da própria lista e do item valem mais.
+  function montarUrgencias() {
     const dadosFilas = mapaDadosFilas();
-    st.urgencias = urg.map(r => {
+    st.urgencias = (st.urgRows || []).map(r => {
       const item = r.item || {};
       return {
         id: r.id, numero: r.numero, responsavel: r.responsavel, via: r.origem, remetente: r.remetente, de: r.remetente, motivo: r.motivo || '',
@@ -446,16 +465,95 @@
         criadaEm: ms(r.criada_em), criadaPor: r.criada_por, concluidaEm: ms(r.concluida_em), concluidaPor: r.concluida_por,
       };
     });
+  }
+
+  async function lerDevolucoes() {
+    const dev = await todas((a, b) => st.sb.from('devolucoes').select('*').or(`concluida_em.is.null,concluida_em.gte.${desdeConcl()}`).order('id').range(a, b));
     st.devolucoes = dev.map(r => ({ id: r.id, item: r.item, de: r.de, para: r.para, motivo: r.motivo || '', em: ms(r.em), concluidaEm: ms(r.concluida_em) }));
-    st.marcas = {};
-    for (const m of marcas) (st.marcas[m.pessoa] = st.marcas[m.pessoa] || {})[m.chave] = { em: ms(m.em), dev: !!m.devolvido, item: m.item || null, desfeito: !!m.desfeito, por: m.concluida_por || null };
+  }
+
+  // Conclusões dos últimos 95 dias. Com st.marcasAte (a maior alteração já lida), lê só as linhas alteradas depois dela, com
+  // 2 minutos de folga (a fusão é idempotente), e funde no que já está na tela (R.fundirMarcas).
+  async function lerMarcas(soNovas) {
+    const desde = Date.now() - 95 * DIA, ate = soNovas ? st.marcasAte : null;
+    const linhas = ate
+      ? await todas((a, b) => st.sb.from('marcas').select(COL_MARCAS).gt('alterado_em', iso(ate - 120000)).order('alterado_em').order('pessoa').order('chave').range(a, b))
+      : await todas((a, b) => st.sb.from('marcas').select(COL_MARCAS).gte('em', iso(desde)).order('pessoa').order('chave').range(a, b));
+    const r = R.fundirMarcas(ate ? st.marcas : {}, linhas, desde);
+    st.marcas = r.marcas;
+    st.marcasAte = Math.max(ate || 0, r.ate || 0) || null;
+  }
+
+  async function lerAnotacoes() {
+    const [anotacoes, dispensas] = await Promise.all([
+      todas((a, b) => st.sb.from('anotacoes').select(COL_ANOT).order('id').range(a, b)),
+      todas((a, b) => st.sb.from('anotacoes_dispensa').select('pessoa,numero,em').order('pessoa').order('numero').range(a, b)),
+    ]);
     st.anotacoes = {};
     for (const r of anotacoes) { const p = st.anotacoes[r.pessoa] = st.anotacoes[r.pessoa] || {}; (p[r.numero] = p[r.numero] || []).push(anotDe(r)); }
     for (const p of Object.values(st.anotacoes)) for (const lista of Object.values(p)) lista.sort((a, b) => a.em - b.em || a.id - b.id);
     st.dispensas = {};
     for (const d of dispensas) (st.dispensas[d.pessoa] = st.dispensas[d.pessoa] || {})[d.numero] = ms(d.em);
+  }
+
+  // Acessos e tentativas negadas: só o Gestor.
+  async function lerAcessos() {
+    if (st.perfil !== 'gestor') { st.acessos = []; st.negados = []; return; }
+    const [acessos, negados] = await Promise.all([
+      todas((a, b) => st.sb.from('acesso').select('email,nome,perfil,pessoa_id,magistrado,ver_produtividade').order('email').range(a, b)),
+      st.sb.from('acessos_negados').select('email,em').order('em', { ascending: false }).limit(200),
+    ]);
+    if (negados.error) throw negados.error;
     st.acessos = acessos;
     st.negados = (negados.data || []).map(r => ({ email: r.email, em: ms(r.em) }));
+  }
+
+  // Metas CNJ: só o histórico dos envios (pequeno); a lista de pendentes é carregada quando a aba Pendentes é aberta.
+  async function lerMetas() {
+    if (!PERFIS_METAS.includes(st.perfil)) return;
+    const m = await st.sb.from('metas_envios').select('id,enviado_em,enviado_por,carga_bi,resumo,n_pendentes,arquivos').order('carga_bi', { ascending: false }).limit(120);
+    if (m.error) { console.error(m.error); st.metas.erro = true; } else { st.metas.erro = false; st.metas.envios = m.data || []; }
+  }
+
+  const P_ = () => window.PAINEL;
+  // O que reler quando o placar avisa que uma chave mudou (as chaves estão em sql/painel_versoes.sql).
+  const PARTES = {
+    config: lerConfig,
+    classes: lerClasses,
+    filas: lerFilas,
+    // fora_vara muda junto com as filas (envio do PJe+R): as áreas que guardam esses dados releem quando forem abertas.
+    fora_vara: async () => { if (P_().paradosRecarregar) P_().paradosRecarregar(); if (st.metas) st.metas.outrosLido = 0; },
+    urgencias: lerUrgencias,
+    devolucoes: lerDevolucoes,
+    marcas: () => lerMarcas(true),
+    anotacoes: lerAnotacoes,
+    acesso: lerAcessos,
+    metas: lerMetas,
+    jd: () => carregarJD(),
+    pje1: () => carregarPJE1(),
+    inspecao: async () => { await carregarInspUrg(); if (P_().carregarInspecao && (st.perfil === 'gestor' || st.area === 'inspecao')) await P_().carregarInspecao({ itens: st.area === 'inspecao' }); },
+    produtividade: async () => { if (podeVerProd() && P_().carregarProd) await P_().carregarProd(); },
+    emails: async () => { if (PERFIS_EMAILS.includes(st.perfil) && P_().carregarEmails) await P_().carregarEmails(); },
+    emails_acoes: async () => { if (PERFIS_EMAILS.includes(st.perfil) && P_().carregarEmails) await P_().carregarEmails(); },
+    minutas: async () => { if (P_().carregarMinutas) await P_().carregarMinutas(); },
+    analises: async () => { if (P_().carregarAnalises) await P_().carregarAnalises(); },
+    recomendacoes: async () => { if (P_().carregarRecomendacoes) await P_().carregarRecomendacoes(); },
+    comunicados: async () => { if (P_().carregarComunicados) await P_().carregarComunicados(); },
+  };
+  // Relê uma parte. Chave desconhecida (tabela nova no placar, código antigo na tela): recarrega tudo, por segurança.
+  async function carregarParte(chave) {
+    const f = PARTES[chave];
+    if (!f) { await carregar(); return; }
+    await f();
+    st.ver++;
+  }
+
+  async function carregar() {
+    // O placar é lido antes dos dados: uma mudança gravada durante a leitura sobe a versão e é relida depois.
+    const versoes = await lerVersoes();
+    await Promise.all([lerConfig(), lerFilas(), lerUrgencias(), lerDevolucoes(), lerMarcas(false), lerAnotacoes(), lerAcessos(), lerMetas()]);
+    montarUrgencias();
+    await lerClasses();
     await carregarJD();
     await carregarPJE1();
     await carregarInspUrg();
@@ -467,7 +565,10 @@
     if (window.PAINEL.carregarRecomendacoes) await window.PAINEL.carregarRecomendacoes();
     if (window.PAINEL.carregarComunicados) await window.PAINEL.carregarComunicados();
     if (!st.rascOutros) st.rascOutros = null;
+    st.versoes = versoes;
+    st.carregadoEm = Date.now();
     st.ver++;
+    if (window.PAINEL.ajustarAoVivo) window.PAINEL.ajustarAoVivo();
   }
 
   // Urgência pela Inspeção Integrada (todos os perfis): processos que o BI aponta como prioridade na carga mais recente gravada
@@ -490,8 +591,10 @@
     } catch (e) { console.error(e); }
   }
 
+  // A tela está no meio de algo (janela, anotação, tour, gravação): a atualização espera, para não fechar nem apagar o que se digita.
+  const ocupado = () => st.estado !== 'ok' || st.gravando || st.tour || st.modal || st.anotando || st.devolvendo || !!(st.emails && (st.emails.modal || st.emails.anotando));
   async function atualizar() {
-    if (st.estado !== 'ok' || document.hidden || st.gravando || st.tour || st.modal || st.anotando || st.devolvendo || (st.emails && (st.emails.modal || st.emails.anotando))) return;
+    if (document.hidden || ocupado()) return;
     try { await carregar(); render(); } catch (e) { console.error(e); }
   }
 
@@ -1692,8 +1795,7 @@
     });
     modal.addEventListener('input', e => { if (st.modal) { if (e.target.id === 'env-motivo') st.modal.motivo = e.target.value; if (e.target.id === 'env-para') st.modal.para = e.target.value; } });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && st.modal && !st.modal.enviando) { st.modal = null; render(); } });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizar(); });
-    setInterval(atualizar, 60000);
+    // A atualização automática (tempo real, conferência do placar e volta à aba) fica em atualizacao.js.
   }
 
   // ---------- início ----------
@@ -1717,7 +1819,7 @@
     st.sb.auth.onAuthStateChange((evento) => {
       if (evento === 'SIGNED_OUT' && st.estado === 'ok') setTimeout(() => { reiniciarEstado(); st.estado = 'login'; render(); }, 0);
     });
-    Object.assign(window.PAINEL, { render, abrirAvisosEntrada, dadosForaDasFilas, COM_FILA, irParaArea, areasPermitidas, toast, esc, ms, iso, dataBR, dataHoraBR, falha, todas, carregar, carregarPJE1, atualizar, baixarPlanilha, textoMagistrados, BALAO_PLANILHA, pessoas, nomes, nomeDe, tipoDe, opcoesPessoas, opcoesTipo, filaDe, linhasFila, ehMinha, colegas, guardar, ler, htmlGestorFila, ehEspecial, PERFIS_METAS, PERFIS_PRODUTIVIDADE, podeVerProd, PERFIS_EMAILS, PERFIS_PARADOS, PERFIS_INSPECAO, prazosRetorno, anotadosDe, marcasVigentesTodas, numeroHTML, MAGISTRADOS, magDoCargo, magPadrao, magOffDe, noPadraoMag, magPassa, alternarMag, letraMagHTML, faixaMagHTML });
+    Object.assign(window.PAINEL, { render, abrirAvisosEntrada, dadosForaDasFilas, COM_FILA, irParaArea, areasPermitidas, toast, esc, ms, iso, dataBR, dataHoraBR, falha, todas, carregar, carregarParte, lerVersoes, ocupado, carregarPJE1, atualizar, baixarPlanilha, textoMagistrados, BALAO_PLANILHA, pessoas, nomes, nomeDe, tipoDe, opcoesPessoas, opcoesTipo, filaDe, linhasFila, ehMinha, colegas, guardar, ler, htmlGestorFila, ehEspecial, PERFIS_METAS, PERFIS_PRODUTIVIDADE, podeVerProd, PERFIS_EMAILS, PERFIS_PARADOS, PERFIS_INSPECAO, prazosRetorno, anotadosDe, marcasVigentesTodas, numeroHTML, MAGISTRADOS, magDoCargo, magPadrao, magOffDe, noPadraoMag, magPassa, alternarMag, letraMagHTML, faixaMagHTML });
     iniciarSessao();
   }
   iniciar();

@@ -21,7 +21,7 @@
   async function carregarInspecao(o) {
     const d = D(); const opc = o || {};
     if (d.carregando) return;
-    d.carregando = true;
+    d.carregando = true; d.checadoVer = st.versoes ? st.versoes.inspecao : undefined;
     try {
       const { data, error } = await st.sb.from('inspecao_envios').select('id,carga_bi,enviado_em,enviado_por,trimestre,n_criticos,n_semmov,n_conclusao,arquivos')
         .order('carga_bi', { ascending: false }).order('id', { ascending: false }).limit(1);
@@ -303,8 +303,10 @@
   P.renderInspecao = function () {
     const tl = $('#v-inspecao'), d = D();
     if (!P.PERFIS_INSPECAO.includes(st.perfil)) { tl.innerHTML = '<div class="vazio"><h2>Inspeção Integrada</h2><p>Esta área não está liberada para o seu perfil.</p></div>'; ultimoHtml = ''; return; }
-    // Lê ao abrir a área, quando o envio mudou e a cada cerca de 1 minuto (sem envio nenhum, não insiste a cada desenho da tela).
-    if (!d.carregando && (!d.checadoEm || (d.envio && d.itensDe !== d.envio.id) || Date.now() - d.checadoEm > 55000)) carregarInspecao({ itens: true });
+    // Lê ao abrir a área e quando o envio mudou (sem envio nenhum, não insiste a cada desenho da tela). Com o placar de
+    // versões (atualizacao.js), um envio novo é avisado pela chave "inspecao"; sem ele, confere a cada cerca de 1 minuto.
+    const velho = st.versoes ? d.checadoVer !== st.versoes.inspecao : Date.now() - d.checadoEm > 55000;
+    if (!d.carregando && (!d.checadoEm || (d.envio && d.itensDe !== d.envio.id) || velho)) carregarInspecao({ itens: true });
     let h;
     if (st.abaInspecao === 'insvisao') {
       // a visão geral é lida de novo quando chega um envio novo (a leitura do envio roda a cada cerca de 1 minuto)
