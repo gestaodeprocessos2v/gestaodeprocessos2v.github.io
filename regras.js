@@ -1179,7 +1179,70 @@
     return { marcas, ate };
   }
 
+  // ---------- 11ª Vara (dezembro de 2026) ----------
+  // Lista do PJe+R da 11ª: sem filas nem atribuição a servidores. Cada tarefa cai num dos 4 setores pelo cadastro
+  // "Tarefas do PJe: 11ª Vara" (config tarefas_11v: [{ tarefa, painel: id do setor ou '' para Ignorar }]).
+  const SETORES_11 = [['sjef', 'Secretaria JEF'], ['scomum', 'Secretaria Comum'], ['ajef', 'Assessoria JEF'], ['acomum', 'Assessoria Comum']];
+  const SEM_CADASTRO_11 = '__semcad';
+  // itens: um por processo (chegada mais antiga), para as Metas CNJ e a Inspeção: { n, t, ch, m, st }.
+  // parados: um por processo e tarefa, para os Processos Parados: { n, c, t, ch, sg, m, st }. st = setor ('' sem cadastro).
+  // Tarefa cadastrada como "Ignorar": o processo entra só em itens (as Metas acham a tarefa), não nos Parados.
+  function prepararLista11(itens, tabela) {
+    const mapa = mapaTarefas(tabela), ids = new Set(SETORES_11.map(s => s[0]));
+    const porProc = new Map(), parados = new Map(), porSetor = {};
+    const semCad = new Map(), numsSemCad = new Set(), numsIgnorados = new Set();
+    for (const it of itens || []) {
+      if (!it || !it.n) continue;
+      const linha = mapa.get(normTexto(it.t));
+      const dig = soDigitos(it.n), m = magistradoDeCargo(it.cg);
+      let st = '';
+      if (!linha) {
+        const k = normTexto(it.t), nome = String(it.t == null ? '' : it.t).trim() || '(sem tarefa)';
+        (semCad.get(k) || semCad.set(k, { t: nome, nums: new Set() }).get(k)).nums.add(dig); numsSemCad.add(dig);
+      } else if (ids.has(linha.painel)) st = linha.painel;
+      else numsIgnorados.add(dig);
+      const ja = porProc.get(dig);
+      if (!ja || (it.ch != null && (ja.ch == null || it.ch < ja.ch))) {
+        const o = { n: it.n }; if (it.t) o.t = it.t; if (it.ch != null) o.ch = it.ch; if (m) o.m = m; if (st) o.st = st;
+        porProc.set(dig, o);
+      } else if (m && !ja.m) ja.m = m;
+      if (linha && !st) continue;   // Ignorar: fora dos Parados
+      const k = dig + '|' + normTexto(it.t);
+      if (parados.has(k)) continue;
+      const p = { n: it.n, st };
+      for (const c of ['c', 't', 'ch']) if (it[c] != null && it[c] !== '') p[c] = it[c];
+      if (it.sg) p.sg = 1;
+      if (m) p.m = m;
+      parados.set(k, p);
+      if (st) (porSetor[st] = porSetor[st] || new Set()).add(dig);
+    }
+    return {
+      itens: [...porProc.values()], parados: [...parados.values()],
+      porSetor: Object.fromEntries(Object.entries(porSetor).map(([k, v]) => [k, v.size])),
+      semCadastro: [...semCad.values()].map(g => ({ t: g.t, n: g.nums.size })).sort((a, b) => b.n - a.n || a.t.localeCompare(b.t, 'pt-BR')),
+      semCadastroProcessos: numsSemCad.size, ignorados: numsIgnorados.size, processos: porProc.size,
+    };
+  }
+  // Processos Parados da 11ª: uma linha por processo e tarefa, no formato de linhasPorSetor (sem servidor, sem conclusão).
+  function linhasDaVara(parados, agora) {
+    const hoje = agora == null ? Date.now() : agora;
+    return (parados || []).map(it => ({
+      n: it.n, c: it.c, t: it.t, s: it.st || SEM_CADASTRO_11, ch: it.ch == null ? null : it.ch, sg: !!it.sg, mag: it.m || null,
+      resp: '', concluido: false, tipo: 'normal', foraDasFilas: true,
+      dias: it.ch == null ? null : Math.max(0, Math.floor((hoje - it.ch) / 86400000)),
+    }));
+  }
+  // A lista enviada parece ser da outra vara? (o CSV do PJe+R não diz o órgão): fração dos processos da lista nova que estão
+  // na lista mais recente da outra vara. Acima de 0,5 o painel recusa a gravação.
+  function fracaoDaOutraVara(novos, daOutra) {
+    const outra = new Set((daOutra || []).map(x => soDigitos(x && x.n)).filter(Boolean));
+    const nums = [...new Set((novos || []).map(x => soDigitos(x && x.n)).filter(Boolean))];
+    if (!nums.length || !outra.size) return 0;
+    return nums.filter(d => outra.has(d)).length / nums.length;
+  }
+
   root.Regras = {
+    SETORES_11, SEM_CADASTRO_11, prepararLista11, linhasDaVara, fracaoDaOutraVara,
     fundirMarcas,
     lerCsv, lerLinhasCsv, lerData, digito, formatarCNJ, setorPainelDe, temEtiqueta, casaPadrao, mapaTarefas, tipoTarefa, tipoItem, prioridadeDaEtiqueta, regrasDoSetor, causasDeEtiqueta, causasDeClasse, resolverClasse, reconverterClasse, etiquetasQueCasam, criteriosItem, magistradoDeCargo,
     atribuir, setorPorExcecao, causaExcecao, pessoasDoSetor, excecaoSemSetor,

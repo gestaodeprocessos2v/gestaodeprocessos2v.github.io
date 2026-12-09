@@ -33,6 +33,7 @@
     mag: 'JS', arquivo: null, pasta: null, permissao: 'desconhecida', entrada: null, status: null, pedido: 0, envio: null, gravando: false, enviando: false, msg: '', erroPasta: '', timer: 0 });
 
   P.carregarRecomendacoes = async function () {
+    if (P.tem2V && !P.tem2V()) return;   // só da 2ª Vara: quem só tem a 11ª não lê
     const z = Z();
     try {
       const linhas = await todas((x, y) => st.sb.from('analises_juiza').select('numero,magistrada,resumo,sem_leitura,data_arquivo,hash,gravado_em').order('numero').range(x, y));

@@ -20,6 +20,7 @@
   const M = () => st.minutas || (st.minutas = { lista: {}, textos: {}, imp: null, modal: null, gravando: false });
 
   P.carregarMinutas = async function () {
+    if (P.tem2V && !P.tem2V()) return;   // só da 2ª Vara: quem só tem a 11ª não lê
     const m = M();
     if (!PERFIS_MINUTAS.includes(st.perfil)) { m.lista = {}; return; }
     try {

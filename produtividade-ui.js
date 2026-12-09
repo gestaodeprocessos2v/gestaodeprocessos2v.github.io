@@ -17,6 +17,9 @@
   const dBR = d => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '—');
   const dCurta = d => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '—');
   const podeVer = () => P.podeVerProd();
+  // Cada vara tem equipe, envios e eventos próprios (coluna vara). Os eventos da 11ª têm a chave começada por "11V|",
+  // para a chave continuar única na tabela toda.
+  const chaveVara = c => (st.vara === '2V' ? c : st.vara + '|' + c);
 
   // ---------- estado ----------
   const S = () => st.prod || (st.prod = {
@@ -48,8 +51,8 @@
     const s = S();
     try {
       const [eq, ev] = await Promise.all([
-        st.sb.from('produtividade_equipe').select('nome_bi,perfil,grupo,ordem,ativo').order('ordem').order('nome_bi'),
-        st.sb.from('produtividade_envios').select('id,enviado_em,enviado_por,arquivo,periodo_ini,periodo_fim,lidas,da_lista,novas,total_bi').order('id', { ascending: false }).limit(40),
+        st.sb.from('produtividade_equipe').select('nome_bi,perfil,grupo,ordem,ativo').eq('vara', st.vara).order('ordem').order('nome_bi'),
+        st.sb.from('produtividade_envios').select('id,enviado_em,enviado_por,arquivo,periodo_ini,periodo_fim,lidas,da_lista,novas,total_bi').eq('vara', st.vara).order('id', { ascending: false }).limit(40),
       ]);
       if (eq.error) throw eq.error;
       if (ev.error) throw ev.error;
@@ -64,8 +67,8 @@
     s.carregando = true;
     try {
       const [d, p] = await Promise.all([
-        todasParalelo((a, b) => st.sb.from('produtividade_dia').select('pessoa,dia,atividade,atividades').order('dia').order('pessoa').order('atividade').range(a, b)),
-        todasParalelo((a, b) => st.sb.from('produtividade_processos_dia').select('pessoa,dia,processos').order('dia').order('pessoa').range(a, b)),
+        todasParalelo((a, b) => st.sb.from('produtividade_dia').select('pessoa,dia,atividade,atividades').eq('vara', st.vara).order('dia').order('pessoa').order('atividade').range(a, b)),
+        todasParalelo((a, b) => st.sb.from('produtividade_processos_dia').select('pessoa,dia,processos').eq('vara', st.vara).order('dia').order('pessoa').range(a, b)),
       ]);
       s.dias = d; s.procs = p; s.dadosEnvio = ultimo; s.erroDados = false;
       const todos = d.map(r => r.dia).concat(p.map(r => r.dia)).sort();
@@ -153,7 +156,7 @@
     if (env) {
       const doEnvio = ctx.agPeriodo(env.periodo_ini, env.periodo_fim);
       const parte = env.total_bi ? Math.round((doEnvio.totais.total / env.total_bi) * 100) : null;
-      bi = `<section class="painel prod-bi"><h3>Vara toda no BI</h3><p>Entre ${dBR(env.periodo_ini)} e ${dBR(env.periodo_fim)} o BI registrou <b class="mono">${nBR(env.total_bi)}</b> atividades na 2ª Vara. A equipe da lista (todos os perfis) responde por <b class="mono">${nBR(doEnvio.totais.total)}</b>${parte != null ? ` (${parte}%)` : ''}.</p></section>`;
+      bi = `<section class="painel prod-bi"><h3>Vara toda no BI</h3><p>Entre ${dBR(env.periodo_ini)} e ${dBR(env.periodo_fim)} o BI registrou <b class="mono">${nBR(env.total_bi)}</b> atividades na ${esc(P.VARAS[st.vara].curto)}. A equipe da lista (todos os perfis) responde por <b class="mono">${nBR(doEnvio.totais.total)}</b>${parte != null ? ` (${parte}%)` : ''}.</p></section>`;
     }
 
     // Evolução: colunas empilhadas por grupo
@@ -332,7 +335,7 @@
       <td class="ck"><input type="checkbox" id="eq-ativo-${i}" data-eq="ativo" data-i="${i}"${p.ativo !== false ? ' checked' : ''} aria-label="Entra no dashboard"></td>
       <td><button class="btn discreto" type="button" data-acao="pr-eq-excluir" data-i="${i}">Excluir</button></td></tr>`).join('');
     return `<section class="painel largo" id="painel-equipe-prod">
-      <h2>Equipe da Produtividade</h2>
+      <h2>Equipe da Produtividade · ${esc(P.nomeVara())}</h2>
       <p>Pessoas que entram no dashboard “Produtividade da Vara”. O <b>nome no BI</b> precisa ser igual ao que o relatório traz (maiúsculas e acentos não importam). Quem não está na lista é descartado quando o relatório é enviado. Se mudar o nome de alguém, os dados já guardados continuam com o nome antigo. Os dados dessa área só são visíveis para o gestor, o diretor e o(a) magistrado(a).</p>
       ${eq.erro ? `<div class="aviso erro">${esc(eq.erro)}</div>` : ''}
       <label class="campo"><span>Importar lista (.xlsx com Servidor, Perfil e Grupo)</span><input type="file" id="pr-lista-arq" accept=".xlsx"></label>
@@ -370,15 +373,15 @@
   }
   async function salvarEquipe() {
     const s = S(), eq = s.eq; if (!eq.rasc || eq.salvando) return;
-    const itens = eq.rasc.map((p, i) => ({ nome_bi: txt(p.nome_bi), perfil: txt(p.perfil), grupo: txt(p.grupo), ordem: i + 1, ativo: p.ativo !== false })).filter(p => p.nome_bi);
+    const itens = eq.rasc.map((p, i) => ({ vara: st.vara, nome_bi: txt(p.nome_bi), perfil: txt(p.perfil), grupo: txt(p.grupo), ordem: i + 1, ativo: p.ativo !== false })).filter(p => p.nome_bi);
     const vistos = new Set(), repetidas = [];
     for (const p of itens) { const k = norm(p.nome_bi); if (vistos.has(k)) repetidas.push(p.nome_bi); vistos.add(k); }
     if (repetidas.length) { toast('Nome repetido na lista: ' + repetidas.slice(0, 3).join('; ') + '. Exclua uma das linhas antes de salvar.'); return; }
     eq.salvando = true; render();
     try {
       const novos = new Set(itens.map(p => p.nome_bi)), remover = s.equipe.map(p => p.nome_bi).filter(n => !novos.has(n));
-      if (itens.length) { const { error } = await st.sb.from('produtividade_equipe').upsert(itens, { onConflict: 'nome_bi' }); if (error) throw error; }
-      if (remover.length) { const { error } = await st.sb.from('produtividade_equipe').delete().in('nome_bi', remover); if (error) throw error; }
+      if (itens.length) { const { error } = await st.sb.from('produtividade_equipe').upsert(itens, { onConflict: 'vara,nome_bi' }); if (error) throw error; }
+      if (remover.length) { const { error } = await st.sb.from('produtividade_equipe').delete().eq('vara', st.vara).in('nome_bi', remover); if (error) throw error; }
       eq.rasc = null; eq.alterada = false; eq.erro = '';
       await P.carregar(); toast('Equipe salva.');
     } catch (e) { falha(e); }
@@ -391,12 +394,12 @@
     if (!rel.eventos.length || !rel.periodoIni) { i.novos = { novos: 0, guardados: 0 }; return; }
     i.conferindo = true; render();
     try {
-      const faixa = q => q.gte('ocorreu_em', rel.periodoIni + 'T00:00:00').lte('ocorreu_em', rel.periodoFim + 'T23:59:59.999');
+      const faixa = q => q.eq('vara', st.vara).gte('ocorreu_em', rel.periodoIni + 'T00:00:00').lte('ocorreu_em', rel.periodoFim + 'T23:59:59.999');
       // Atalho: se não há nada guardado nesse período (carga inicial), todos os registros são novos e não precisa listar as chaves.
       const cont = await faixa(st.sb.from('produtividade_eventos').select('id', { count: 'exact', head: true }));
       if (!cont.error && cont.count === 0) { i.novos = { novos: rel.eventos.length, guardados: 0 }; i.conferindo = false; return; }
       const ja = new Set((await todas((a, b) => faixa(st.sb.from('produtividade_eventos').select('chave')).order('id').range(a, b))).map(r => r.chave));
-      const guardados = rel.eventos.filter(e => ja.has(e.chave)).length;
+      const guardados = rel.eventos.filter(e => ja.has(chaveVara(e.chave))).length;
       i.novos = { novos: rel.eventos.length - guardados, guardados };
     } catch (e) { console.warn(e); i.novos = null; }
     i.conferindo = false;
@@ -425,8 +428,8 @@
     const hist = s.envios.slice(0, 8).map(e => `<tr><td>${esc(dataHoraBR(Date.parse(e.enviado_em)))}</td><td>${dBR(e.periodo_ini)} a ${dBR(e.periodo_fim)}</td><td class="n">${nBR(e.da_lista)}</td><td class="n">${nBR(e.novas)}</td><td class="n">${e.total_bi == null ? '—' : nBR(e.total_bi)}</td>
       <td>${i.remover === e.id ? `<button class="btn perigo" type="button" data-acao="pr-env-remover" data-id="${e.id}">Confirmar remoção</button> <button class="btn discreto" type="button" data-acao="pr-env-cancelar">Cancelar</button>` : `<button class="btn discreto" type="button" data-acao="pr-env-pedir" data-id="${e.id}">Remover</button>`}</td></tr>`).join('');
     return `<section class="painel" id="painel-prod-envio">
-      <h2>Enviar produtividade do BI</h2>
-      <p>No Portal BI (painel “Atuação de Magistrados e Servidores”, aba “Produtividade dos Servidores”), filtre pela serventia <b>PB - 2ª Vara Federal</b> e exporte a tabela “Atividades por Usuário” em Excel, com as colunas Usuário, Número Processo, Atividade, Tipo Atividade, Data Atividade e Total Atividades. Os envios se acumulam: o que já está guardado não é contado de novo, então não há problema em repetir dias. Para a carga inicial, envie em partes (por exemplo, um mês ou um trimestre por arquivo, na ordem que preferir): cada arquivo leva menos de um minuto e dá para conferir os totais de cada parte.</p>
+      <h2>Enviar produtividade do BI · ${esc(P.nomeVara())}</h2>
+      <p>No Portal BI (painel “Atuação de Magistrados e Servidores”, aba “Produtividade dos Servidores”), filtre pela serventia <b>${esc(P.VARAS[st.vara].serventia)}</b> e exporte a tabela “Atividades por Usuário” em Excel, com as colunas Usuário, Número Processo, Atividade, Tipo Atividade, Data Atividade e Total Atividades. Os envios se acumulam: o que já está guardado não é contado de novo, então não há problema em repetir dias. Para a carga inicial, envie em partes (por exemplo, um mês ou um trimestre por arquivo, na ordem que preferir): cada arquivo leva menos de um minuto e dá para conferir os totais de cada parte.</p>
       <label class="campo"><span>Relatório (.xlsx)</span><input type="file" id="pr-arq" accept=".xlsx"></label>
       ${previa}
       <div class="linha-botoes">
@@ -445,21 +448,21 @@
     let id = null;
     try {
       const ins = await st.sb.from('produtividade_envios').insert({
-        enviado_por: st.email, arquivo: i.arquivo, periodo_ini: r.periodoIni, periodo_fim: r.periodoFim,
+        vara: st.vara, enviado_por: st.email, arquivo: i.arquivo, periodo_ini: r.periodoIni, periodo_fim: r.periodoFim,
         lidas: r.lidas, da_lista: r.daLista, novas: 0, total_bi: r.totalBi,
       }).select('id').single();
       if (ins.error) throw ins.error;
       id = ins.data.id;
       let novas = 0;
       for (let k = 0; k < r.eventos.length; k += LOTE) {
-        const lote = r.eventos.slice(k, k + LOTE).map(e => ({ chave: e.chave, envio_id: id, pessoa: e.pessoa, processo: e.processo, atividade: e.atividade, ocorreu_em: e.ocorreu_em, total: e.total }));
+        const lote = r.eventos.slice(k, k + LOTE).map(e => ({ vara: st.vara, chave: chaveVara(e.chave), envio_id: id, pessoa: e.pessoa, processo: e.processo, atividade: e.atividade, ocorreu_em: e.ocorreu_em, total: e.total }));
         const g = await st.sb.from('produtividade_eventos').upsert(lote, { onConflict: 'chave', ignoreDuplicates: true }).select('chave');
         if (g.error) throw g.error;
         novas += (g.data || []).length;
         const b = document.querySelector('[data-acao="pr-env-gravar"]'); if (b) b.textContent = `Gravando… ${Math.min(100, Math.round(((k + LOTE) / r.eventos.length) * 100))}%`;
       }
       // Os totais do dashboard ficam em tabelas prontas: refaz só o período deste envio (se falhar, o envio criado é desfeito abaixo).
-      const rc = await st.sb.rpc('produtividade_recalcular', { p_ini: r.periodoIni, p_fim: r.periodoFim });
+      const rc = await st.sb.rpc('produtividade_recalcular', { p_ini: r.periodoIni, p_fim: r.periodoFim, p_vara: st.vara });
       if (rc.error) throw rc.error;
       const up = await st.sb.from('produtividade_envios').update({ novas }).eq('id', id);
       if (up.error) throw up.error;
@@ -479,7 +482,7 @@
     s.imp.remover = null; s.dadosEnvio = null; s.dias = null;
     let aviso = 'Envio removido.';
     if (env && env.periodo_ini && env.periodo_fim) {
-      const rc = await st.sb.rpc('produtividade_recalcular', { p_ini: env.periodo_ini, p_fim: env.periodo_fim });
+      const rc = await st.sb.rpc('produtividade_recalcular', { p_ini: env.periodo_ini, p_fim: env.periodo_fim, p_vara: st.vara });
       if (rc.error) { console.error(rc.error); aviso = 'Envio removido, mas não consegui atualizar os totais. Use “Recalcular totais”.'; }
     }
     toast(aviso); await P.carregar(); render();
@@ -489,7 +492,7 @@
     const s = S(); if (s.recalculando) return;
     s.recalculando = true; render();
     try {
-      const rc = await st.sb.rpc('produtividade_recalcular', { p_ini: '1900-01-01', p_fim: '2100-12-31' });
+      const rc = await st.sb.rpc('produtividade_recalcular', { p_ini: '1900-01-01', p_fim: '2100-12-31', p_vara: st.vara });
       if (rc.error) throw rc.error;
       s.dadosEnvio = null; s.dias = null;
       toast('Totais recalculados.'); await P.carregar();

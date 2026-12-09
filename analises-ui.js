@@ -22,6 +22,7 @@
   const A = () => st.analises || (st.analises = { lista: {}, textos: {}, modal: null, pasta: null, permissao: 'desconhecida' });
 
   P.carregarAnalises = async function () {
+    if (P.tem2V && !P.tem2V()) return;   // só da 2ª Vara: quem só tem a 11ª não lê
     const a = A();
     try {
       const linhas = await todas((x, y) => st.sb.from('analises_ia').select('numero,caminho,motivo,tarefa,analisado_em,hash,gravado_em').order('numero').range(x, y));

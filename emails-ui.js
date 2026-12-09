@@ -34,6 +34,7 @@
 
   // ---------- carga ----------
   P.carregarEmails = async function () {
+    if (P.tem2V && !P.tem2V()) return;   // só da 2ª Vara: quem só tem a 11ª não lê
     if (!podeVer()) return;
     const s = E();
     try {

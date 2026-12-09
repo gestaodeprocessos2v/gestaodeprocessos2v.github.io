@@ -22,10 +22,20 @@
   // "Pessoas com fila" (R.setoresDoEventual; sem marcação, Comunicação e Pagamentos), de todos os servidores.
   const DIA = 86400000;
   const LIMITE_NORMAL = 300;
+  // Varas (dezembro de 2026): a 2ª tem todas as áreas; a 11ª, só Metas CNJ, Produtividade, Processos Parados e Inspeção Integrada,
+  // com dados totalmente separados (coluna vara no banco). Quem vê cada vara: acesso.varas (Gestor: as duas).
+  const VARAS = {
+    '2V': { id: '2V', nome: '2ª Vara Federal', curto: '2ª Vara', serventia: 'PB - 2ª Vara Federal' },
+    '11V': { id: '11V', nome: '11ª Vara Federal', curto: '11ª Vara', serventia: 'PB - 11ª Vara Federal' },
+  };
+  const ORDEM_VARAS = ['2V', '11V'];
+  // Áreas que mudam com a vara escolhida (as demais são sempre da 2ª).
+  const AREAS_VARA = ['metas', 'produtividade', 'parados', 'inspecao'];
 
   const st = {
     sb: null, estado: 'carregando', erro: '',
     email: '', perfil: '', nome: '', pessoa: '', magistrado: '', verProd: false,
+    varas: ['2V'], vara: '2V', porVara: {}, tarefas11: [], rascTarefas11: null, tarefas11Alteradas: false,
     config: null, rascunho: null,
     tarefas: [], mapaTarefas: new Map(), tarefasEm: null, rascTarefas: null, tarefasAlteradas: false,
     filtroTabela: { busca: '', painel: '' },
@@ -47,7 +57,7 @@
     ultimaVisita: 0, importacao: null, gravando: false, confirmarRemocao: null,
     novaUrgencia: null, novaPessoa: '', rascOutros: null,
   };
-  window.PAINEL = { st, R, SETORES, NOME_SETOR, TIPOS, ROTULO_TIPO, PERFIS, DIA };
+  window.PAINEL = { st, R, SETORES, NOME_SETOR, TIPOS, ROTULO_TIPO, PERFIS, DIA, VARAS, ORDEM_VARAS, AREAS_VARA };
 
   const $ = sel => document.querySelector(sel);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -81,7 +91,11 @@
   const setoresEventual = () => R.setoresDoEventual(st.pessoa, st.config || {});
   // Diretor e gestor têm fila própria, escolhida só por etiquetas, em paralelo com a dos servidores.
   const ehEspecial = id => id === GESTOR_ID || tipoDe(id) === 'diretor';
-  const temFila = () => COM_FILA.includes(st.perfil);
+  const temFila = () => COM_FILA.includes(st.perfil) && tem2V();
+  // A pessoa vê a 2ª Vara (Fila, E-mails etc.)? Quem só tem a 11ª, não: o banco também fecha essas tabelas (sql/vara_11.sql).
+  const tem2V = () => st.perfil === 'gestor' || st.varas.includes('2V');
+  const eh11 = () => st.vara === '11V';
+  const nomeVara = v => (VARAS[v || st.vara] || VARAS['2V']).nome;
   // "Ver como": o gestor abre, só para leitura, a fila de outra pessoa.
   const pessoaAtiva = () => st.verComo || st.pessoa;
   const tipoAtivo = () => st.verComo ? tipoDe(st.verComo) : st.perfil;
@@ -121,7 +135,7 @@
   function baixarPlanilha({ arquivo, titulo, fonte, filtros, total, colunas, linhas, aba }) {
     if (!linhas || !linhas.length) { toast('Nada na tela para baixar.'); return; }
     const fs = (filtros || []).filter(Boolean);
-    const topo = [titulo + ' · 2ª Vara Federal', ...[].concat(fonte || []).filter(Boolean), 'Filtros: ' + (fs.length ? fs.join(' · ') : 'nenhum'),
+    const topo = [titulo + ' · ' + (AREAS_VARA.includes(st.area) ? nomeVara() : VARAS['2V'].nome), ...[].concat(fonte || []).filter(Boolean), 'Filtros: ' + (fs.length ? fs.join(' · ') : 'nenhum'),
       `${total || (linhas.length === 1 ? '1 linha' : linhas.length.toLocaleString('pt-BR') + ' linhas')} · planilha baixada em ${dataHoraBR(Date.now())}`];
     const dados = window.Metas.gerarXlsx({ aba: aba || 'Lista', topo, colunas, linhas, tabela: { nome: 'Lista' } });
     baixar(`${R.slug(arquivo)}-${diaHoje()}.xlsx`, dados, TIPO_XLSX);
@@ -193,6 +207,7 @@
     if (window.PAINEL.desligarAoVivo) window.PAINEL.desligarAoVivo();
     Object.assign(st, {
       versoes: null, marcasAte: null, urgRows: [], carregadoEm: 0, atualizacaoCfg: {},
+      varas: ['2V'], vara: '2V', porVara: {}, tarefas11: [], rascTarefas11: null, tarefas11Alteradas: false, insImp: null, cacheCruz: null,
       email: '', perfil: '', nome: '', pessoa: '', magistrado: '', verProd: false, fMetas: { meta: '', inst: '', busca: '', limite: 300 }, config: null, rascunho: null, tarefas: [], mapaTarefas: new Map(), rascTarefas: null,
       tarefasAlteradas: false, resumo: null, filas: [], urgencias: [], devolucoes: [], marcas: {}, anotacoes: {}, dispensas: {}, acessos: [], negados: [],
       anotando: null, confirmaNota: null, devolvendo: null, modal: null, importacao: null,
@@ -218,12 +233,21 @@
     st.email = String(session.user.email || '').toLowerCase();
     st.estado = 'carregando'; render();
     try {
-      const { data, error } = await st.sb.from('acesso').select('nome,perfil,pessoa_id,magistrado,ver_produtividade').eq('email', st.email).maybeSingle();
+      const { data, error } = await st.sb.from('acesso').select('nome,perfil,pessoa_id,magistrado,ver_produtividade,varas').eq('email', st.email).maybeSingle();
       if (error) throw error;
       if (!data) { st.estado = 'negado'; render(); registrarNegado(st.email); return; }
       st.magistrado = data.magistrado || ''; // 'T' (titular) ou 'S' (substituta): só define o padrão do filtro das Metas
       st.verProd = !!data.ver_produtividade; // Visitante marcado pelo gestor: também vê a Produtividade da Vara (RLS confere)
       st.nome = data.nome; st.perfil = data.perfil; st.pessoa = data.perfil === 'gestor' ? GESTOR_ID : (data.pessoa_id || '');
+      // Varas que a pessoa vê (o Gestor, as duas) e a última escolhida (preferencias.vara); sem escolha, a primeira.
+      st.varas = data.perfil === 'gestor' ? ORDEM_VARAS.slice() : ORDEM_VARAS.filter(v => (data.varas || ['2V']).includes(v));
+      if (!st.varas.length) st.varas = ['2V'];
+      st.vara = st.varas[0];
+      if (st.varas.length > 1) {
+        try { const pv = await st.sb.from('preferencias').select('vara').eq('email', st.email).maybeSingle(); if (pv.data && st.varas.includes(pv.data.vara)) st.vara = pv.data.vara; }
+        catch (e) { console.warn('Não consegui ler a última vara escolhida.', e); }
+      }
+      if (st.vara === '11V') st.fParados.setor = '';   // na 11ª, Processos Parados abre com todos os setores
       if (window.TEMA) window.TEMA.ligar(st.sb, st.email); // aparência guardada na conta (não bloqueia o carregamento)
       const visto = Number(ler('fila.visita.' + st.email));
       st.ultimaVisita = visto || Date.now() - DIA;
@@ -237,7 +261,7 @@
       const salva = ler('fila.aba.' + st.email);
       st.aba = abas.includes(salva) ? salva : abas[0];
       // o Gestor abre no Painel do Gestor (na última subseção usada); os demais, na Fila de Trabalho
-      st.area = st.perfil === 'gestor' ? 'gestor' : 'fila'; st.menuAreas = false;
+      st.area = areaInicial(); st.menuAreas = false;
       const salvaG = ler('fila.abaGestor.' + st.email);
       st.abaGestor = ABAS_AREA.gestor.includes(salvaG) ? salvaG : 'ginicio';
       // Fila do gestor oculta ou aberta: lembrada neste navegador, com a base do aviso "Novo processo enviado"
@@ -292,6 +316,7 @@
     const P = window.PAINEL;
     if (st.avisosEntrada || !P.iniciarTour || !P.abrirQuadro || !P.abrirDica) return;   // os três arquivos ainda não carregaram: dicas-ui.js chama de novo
     st.avisosEntrada = true;
+    if (!tem2V()) return;   // quem só tem a 11ª Vara não tem Fila: sem tour, quadro "Regras da fila" nem dica do dia
     P.iniciarTour(true, async abriuTour => {
       const abriuQuadro = await P.abrirQuadro(true);
       if (!abriuTour && !abriuQuadro) P.abrirDica(true);
@@ -317,13 +342,13 @@
   const AREAS = {
     gestor: { rotulo: 'Painel do Gestor', titulo: 'Painel do Gestor', subtitulo: 'Gestão de Processos · 2ª Vara Federal · ' + HOJE, pagina: 'Painel do Gestor · Gestão de Processos' },
     fila: { rotulo: 'Fila de Trabalho', titulo: 'Fila de Trabalho', subtitulo: 'Gestão de Processos · 2ª Vara Federal · ' + HOJE, pagina: 'Fila de Trabalho · Gestão de Processos' },
-    metas: { rotulo: 'Metas CNJ', titulo: 'Metas CNJ', subtitulo: 'Metas Nacionais 2026 · 2ª Vara Federal', pagina: 'Metas CNJ · Gestão de Processos' },
-    produtividade: { rotulo: 'Produtividade da Vara', titulo: 'Produtividade da Vara', subtitulo: 'Atividades da equipe · 2ª Vara Federal', pagina: 'Produtividade da Vara · Gestão de Processos' },
-    parados: { rotulo: 'Processos Parados', titulo: 'Processos Parados', subtitulo: 'Tempo na tarefa por setor · 2ª Vara Federal', pagina: 'Processos Parados · Gestão de Processos' },
-    inspecao: { rotulo: 'Inspeção Integrada', titulo: 'Inspeção Integrada', subtitulo: 'Processos críticos, sem movimentação e com conclusão antiga · 2ª Vara Federal', pagina: 'Inspeção Integrada · Gestão de Processos' },
+    metas: { rotulo: 'Metas CNJ', titulo: 'Metas CNJ', subtitulo: 'Metas Nacionais 2026 · {vara}', pagina: 'Metas CNJ · Gestão de Processos' },
+    produtividade: { rotulo: 'Produtividade da Vara', titulo: 'Produtividade da Vara', subtitulo: 'Atividades da equipe · {vara}', pagina: 'Produtividade da Vara · Gestão de Processos' },
+    parados: { rotulo: 'Processos Parados', titulo: 'Processos Parados', subtitulo: 'Tempo na tarefa por setor · {vara}', pagina: 'Processos Parados · Gestão de Processos' },
+    inspecao: { rotulo: 'Inspeção Integrada', titulo: 'Inspeção Integrada', subtitulo: 'Processos críticos, sem movimentação e com conclusão antiga · {vara}', pagina: 'Inspeção Integrada · Gestão de Processos' },
     emails: { rotulo: 'E-mails', titulo: 'E-mails', subtitulo: 'Resumo diário dos e-mails da vara · 2ª Vara Federal', pagina: 'E-mails · Gestão de Processos' },
     rotinas: { rotulo: 'Rotinas com IA', titulo: 'Rotinas com IA', subtitulo: 'Análises pelo Claude, a partir dos autos · 2ª Vara Federal', pagina: 'Rotinas com IA · Gestão de Processos' },
-    ajuda: { rotulo: 'Ajuda', titulo: 'Ajuda', subtitulo: 'Guias passo a passo · 2ª Vara Federal', pagina: 'Ajuda · Gestão de Processos' },
+    ajuda: { rotulo: 'Ajuda', titulo: 'Ajuda', subtitulo: 'Guias passo a passo · {vara}', pagina: 'Ajuda · Gestão de Processos' },
   };
   const PERFIS_METAS = ['gestor', 'servidor', 'magistrado', 'diretor', 'eventual', 'visitante'];
   // Produtividade da Vara (dados por pessoa): só gestor, diretor e magistrado. O banco também confere (RLS).
@@ -338,22 +363,25 @@
   const PERFIS_INSPECAO = Object.keys(PERFIS);
   // Itens do menu ☰. Painel do Gestor: só o gestor, sempre o primeiro.
   function areasDisponiveis() {
-    const a = st.perfil === 'gestor' ? ['gestor', 'fila'] : ['fila'];
+    // Quem só tem a 11ª Vara: sem Fila de Trabalho e sem E-mails (são da 2ª).
+    const a = st.perfil === 'gestor' ? ['gestor', 'fila'] : tem2V() ? ['fila'] : [];
     if (PERFIS_METAS.includes(st.perfil)) a.push('metas');
     if (podeVerProd()) a.push('produtividade');
     if (PERFIS_PARADOS.includes(st.perfil)) a.push('parados');
     if (PERFIS_INSPECAO.includes(st.perfil)) a.push('inspecao');
-    if (PERFIS_EMAILS.includes(st.perfil)) a.push('emails');
+    if (PERFIS_EMAILS.includes(st.perfil) && tem2V()) a.push('emails');
     a.push('ajuda'); // Ajuda (guias passo a passo): todos os perfis
     return a;
   }
   // Áreas que a pessoa pode abrir: o menu e, para o gestor, Rotinas com IA (rotinas-ui.js), que só abre pelo botão do topo do Painel do Gestor.
+  // Onde a pessoa entra: Gestor no Painel do Gestor; quem tem a 2ª na Fila; quem só tem a 11ª na primeira área do menu (Metas CNJ).
+  const areaInicial = () => st.perfil === 'gestor' ? 'gestor' : tem2V() ? 'fila' : (areasDisponiveis()[0] || 'ajuda');
   const areasPermitidas = () => st.perfil === 'gestor' ? areasDisponiveis().concat('rotinas') : areasDisponiveis();
   // Abas de cada área que não é a Fila (a Fila usa abasDisponiveis(), que depende do perfil).
   const ABAS_AREA = { gestor: ['ginicio', 'gextracao', 'gconfig'], metas: ['visao', 'pendentes'], produtividade: ['resumo', 'pessoas'], get emails() { return window.PAINEL.abasEmails ? window.PAINEL.abasEmails() : ['emsub']; }, parados: [], inspecao: ['inslista', 'insvisao'], rotinas: [], ajuda: [] };
   function irParaArea(area) {
     st.menuAreas = false;
-    if (!areasPermitidas().includes(area)) area = 'fila';
+    if (!areasPermitidas().includes(area)) area = areaInicial();
     if (st.area !== area) { st.area = area; st.anotando = null; st.confirmaNota = null; st.devolvendo = null; st.modal = null; window.scrollTo({ top: 0 }); }
     render();
   }
@@ -417,6 +445,10 @@
     if (!st.etPriAlteradas) st.rascEtPri = JSON.parse(JSON.stringify(st.etiquetasPrioridade));
     aplicarClasses();
     st.mapaTarefas = R.mapaTarefas(st.tarefas);
+    // Tarefas do PJe da 11ª Vara (só setor ou Ignorar): usadas no envio da lista da 11ª (Painel do Gestor).
+    st.tarefas11 = porChave.tarefas_11v ? (porChave.tarefas_11v.valor.itens || []) : [];
+    st.tarefas11Em = porChave.tarefas_11v ? ms(porChave.tarefas_11v.atualizado_em) : null;
+    if (!st.tarefas11Alteradas) st.rascTarefas11 = JSON.parse(JSON.stringify(st.tarefas11));
     if (!st.tarefasAlteradas) st.rascTarefas = JSON.parse(JSON.stringify(st.tarefas));
     st.resumo = porChave.resumo ? porChave.resumo.valor : null;
     // Prazos da "Situação dos dados" (Gestão), escolhidos pelo Gestor; sem escolha vale o padrão de gestao.js.
@@ -500,7 +532,7 @@
   async function lerAcessos() {
     if (st.perfil !== 'gestor') { st.acessos = []; st.negados = []; return; }
     const [acessos, negados] = await Promise.all([
-      todas((a, b) => st.sb.from('acesso').select('email,nome,perfil,pessoa_id,magistrado,ver_produtividade').order('email').range(a, b)),
+      todas((a, b) => st.sb.from('acesso').select('email,nome,perfil,pessoa_id,magistrado,ver_produtividade,varas').order('email').range(a, b)),
       st.sb.from('acessos_negados').select('email,em').order('em', { ascending: false }).limit(200),
     ]);
     if (negados.error) throw negados.error;
@@ -508,10 +540,17 @@
     st.negados = (negados.data || []).map(r => ({ email: r.email, em: ms(r.em) }));
   }
 
+  // Data da lista do PJe+R da 11ª Vara (só o Gestor; para a "Situação dos dados").
+  async function lerVaraLista() {
+    if (st.perfil !== 'gestor') return;
+    const r = await st.sb.from('vara_lista').select('importado_em').eq('vara', '11V').maybeSingle();
+    st.vara11Em = r.error || !r.data ? null : ms(r.data.importado_em);
+  }
+
   // Metas CNJ: só o histórico dos envios (pequeno); a lista de pendentes é carregada quando a aba Pendentes é aberta.
   async function lerMetas() {
     if (!PERFIS_METAS.includes(st.perfil)) return;
-    const m = await st.sb.from('metas_envios').select('id,enviado_em,enviado_por,carga_bi,resumo,n_pendentes,arquivos').order('carga_bi', { ascending: false }).limit(120);
+    const m = await st.sb.from('metas_envios').select('id,enviado_em,enviado_por,carga_bi,resumo,n_pendentes,arquivos').eq('vara', st.vara).order('carga_bi', { ascending: false }).limit(120);
     if (m.error) { console.error(m.error); st.metas.erro = true; } else { st.metas.erro = false; st.metas.envios = m.data || []; }
   }
 
@@ -539,11 +578,16 @@
     analises: async () => { if (P_().carregarAnalises) await P_().carregarAnalises(); },
     recomendacoes: async () => { if (P_().carregarRecomendacoes) await P_().carregarRecomendacoes(); },
     comunicados: async () => { if (P_().carregarComunicados) await P_().carregarComunicados(); },
+    // Lista do PJe+R da 11ª Vara: Parados, Metas (pendentes) e Inspeção releem quando forem abertos.
+    vara_lista: async () => { await lerVaraLista(); if (P_().varaListaMudou) P_().varaListaMudou(); },
   };
   // Relê uma parte. Chave desconhecida (tabela nova no placar, código antigo na tela): recarrega tudo, por segurança.
+  // Partes que existem só na 2ª Vara: quem só tem a 11ª não relê (o banco não entregaria nada).
+  const SO_2V = ['config', 'classes', 'filas', 'urgencias', 'devolucoes', 'marcas', 'anotacoes', 'acesso', 'jd', 'pje1', 'emails', 'emails_acoes', 'minutas', 'analises', 'recomendacoes', 'comunicados', 'fora_vara'];
   async function carregarParte(chave) {
     const f = PARTES[chave];
     if (!f) { await carregar(); return; }
+    if (!tem2V() && SO_2V.includes(chave)) return;
     await f();
     st.ver++;
   }
@@ -551,7 +595,15 @@
   async function carregar() {
     // O placar é lido antes dos dados: uma mudança gravada durante a leitura sobe a versão e é relida depois.
     const versoes = await lerVersoes();
-    await Promise.all([lerConfig(), lerFilas(), lerUrgencias(), lerDevolucoes(), lerMarcas(false), lerAnotacoes(), lerAcessos(), lerMetas()]);
+    if (!tem2V()) {
+      // Só a 11ª Vara: nada da 2ª é lido (o banco também não entregaria). As áreas leem o resto quando abertas.
+      await lerMetas();
+      if (podeVerProd() && window.PAINEL.carregarProd) await window.PAINEL.carregarProd();
+      st.versoes = versoes; st.carregadoEm = Date.now(); st.ver++;
+      if (window.PAINEL.ajustarAoVivo) window.PAINEL.ajustarAoVivo();
+      return;
+    }
+    await Promise.all([lerConfig(), lerFilas(), lerUrgencias(), lerDevolucoes(), lerMarcas(false), lerAnotacoes(), lerAcessos(), lerMetas(), lerVaraLista()]);
     montarUrgencias();
     await lerClasses();
     await carregarJD();
@@ -577,14 +629,15 @@
   async function carregarInspUrg() {
     const I = window.Inspecao; if (!I) return;
     try {
-      const d = await st.sb.from('inspecao_envios').select('id').order('carga_bi', { ascending: false }).order('id', { ascending: false }).limit(1);
+      if (!tem2V()) return;   // a urgência pela Inspeção vale só nas filas da 2ª Vara
+      const d = await st.sb.from('inspecao_envios').select('id').eq('vara', '2V').order('carga_bi', { ascending: false }).order('id', { ascending: false }).limit(1);
       if (d.error) throw d.error;
       const id = d.data && d.data[0] ? d.data[0].id : null;
       if (id === st.inspUrgDe) return;
       let itens = [];
       if (id != null) {
         const a = st.inspecao;   // a área Inspeção pode já ter os processos deste envio
-        if (a && a.itensDe === id) itens = a.itens;
+        if (a && a.itensDe === id && st.vara === '2V') itens = a.itens;
         else { const r = await st.sb.from('inspecao_envios').select('itens').eq('id', id).single(); if (r.error) throw r.error; itens = (r.data && r.data.itens) || []; }
       }
       st.inspUrg = I.urgentesDaInspecao(itens); st.inspUrgDe = id;
@@ -596,6 +649,34 @@
   async function atualizar() {
     if (document.hidden || ocupado()) return;
     try { await carregar(); render(); } catch (e) { console.error(e); }
+  }
+
+  // ---------- troca de vara ----------
+  // Os dados de cada vara ficam guardados à parte (st.porVara): trocar não mistura nem relê o que já foi lido, salvo as
+  // listas pequenas de envios (para pegar um envio novo). Filtros e envios em andamento também são de cada vara.
+  const ESTADO_VARA = () => ({
+    metas: { envios: [], pend: null, pendEnvio: null, carregando: false, erro: false }, fMetas: { meta: '', inst: '', busca: '', limite: 300 }, metasImp: null, cacheCruz: null,
+    prod: null, inspecao: null, insImp: null, importacao: null,
+    fParados: { setor: '', servidor: '', limite: 120, todos: false, ordem: 'dias', dir: -1, magOff: null },
+    fInspecao: { lista: '', prio: '', setor: '', ordem: 'prio', dir: 1, limite: 300, magOff: null },
+  });
+  async function trocarVara(v) {
+    if (v === st.vara || !st.varas.includes(v) || st.gravando) return;
+    const chaves = Object.keys(ESTADO_VARA());
+    st.porVara[st.vara] = Object.fromEntries(chaves.map(k => [k, st[k]]));
+    const nova = st.porVara[v] || ESTADO_VARA();
+    if (!st.porVara[v] && v === '2V') nova.fParados.setor = 'secretaria';
+    Object.assign(st, nova);
+    st.vara = v; st.ver++;
+    render();
+    // lembra a escolha na conta (preferencias.vara); falha aqui não atrapalha a troca
+    st.sb.from('preferencias').upsert({ email: st.email, vara: v, atualizado_em: iso(Date.now()) }, { onConflict: 'email' }).then(r => { if (r.error) console.warn(r.error); });
+    try {
+      await lerMetas();
+      if (podeVerProd() && window.PAINEL.carregarProd) await window.PAINEL.carregarProd();
+      if (window.PAINEL.carregarInspecao && (st.perfil === 'gestor' || st.area === 'inspecao')) await window.PAINEL.carregarInspecao({ itens: st.area === 'inspecao' });
+    } catch (e) { console.error(e); }
+    st.ver++; render();
   }
 
   // ---------- montagem da fila ----------
@@ -866,8 +947,17 @@
     document.title = ok ? area.pagina : 'Autenticação do usuário';
     $('#marca-nome').hidden = !ok; // título e subtítulo só aparecem depois de validado o acesso
     $('#marca-nome h1').textContent = area.titulo;
-    $('#subtitulo').textContent = area.subtitulo;
+    $('#subtitulo').textContent = area.subtitulo.replace('{vara}', ok && (AREAS_VARA.includes(st.area) || !tem2V()) ? nomeVara() : VARAS['2V'].nome);
     renderMenuAreas(ok);
+    // Seletor de vara: só para quem vê as duas, nas áreas que mudam com a vara e na Extração de dados e nas Configurações do Gestor.
+    const selV = $('#sel-vara');
+    const mostrarV = ok && st.varas.length > 1 && (AREAS_VARA.includes(st.area) || (st.area === 'gestor' && ['gextracao', 'gconfig'].includes(st.abaGestor)));
+    selV.hidden = !mostrarV;
+    if (mostrarV) {
+      const hv = st.varas.map(v => `<option value="${v}">${esc(VARAS[v].nome)}</option>`).join('');
+      if (selV.dataset.h !== hv) { selV.innerHTML = hv; selV.dataset.h = hv; }
+      selV.value = st.vara;
+    }
     // Fila de Trabalho, Metas CNJ e Produtividade: barra de uma linha só (abas à direita do título), como antes (pedido do Alberto, 23/11/2026)
     $('.topo').classList.toggle('compacto', !ok || ['fila', 'metas', 'produtividade'].includes(st.area));
     const sel = $('#ver-como');
@@ -949,7 +1039,9 @@
     return l === 'T' || l === 'S' ? l : '';
   };
   const magPadrao = f => {
-    const so = st.perfil === 'magistrado' && (st.magistrado === 'T' || st.magistrado === 'S') ? st.magistrado : magDoDia(f);
+    // Quem tem as duas varas: o cadastro Titular/Substituta é da 2ª; nas telas da 11ª abre com os dois ligados.
+    const daVara = st.varas.length === 1 || st.vara === '2V' || (f !== st.fMetas && f !== st.fParados && f !== st.fInspecao);
+    const so = st.perfil === 'magistrado' && daVara && (st.magistrado === 'T' || st.magistrado === 'S') ? st.magistrado : magDoDia(f);
     return so ? MAGISTRADOS.map(x => x[0]).filter(l => l !== so) : [];
   };
   // f: o estado de filtros da tela (st.vis[modo] ou st.fMetas); magOff guarda o que está desligado e começa no padrão do perfil.
@@ -1727,6 +1819,7 @@
     $('#avisos').addEventListener('click', e => {
       if (e.target.closest('[data-acao="sair-ver-como"]')) sairVerComo();
     });
+    $('#sel-vara').addEventListener('change', e => { trocarVara(e.target.value); });
     $('#ver-como').addEventListener('change', e => {
       st.anotando = null; st.confirmaNota = null; st.devolvendo = null; st.modal = null;
       if (e.target.value) { st.verComo = e.target.value; st.aba = 'fila'; zerarMagVis(); render(); } else sairVerComo();
@@ -1819,7 +1912,7 @@
     st.sb.auth.onAuthStateChange((evento) => {
       if (evento === 'SIGNED_OUT' && st.estado === 'ok') setTimeout(() => { reiniciarEstado(); st.estado = 'login'; render(); }, 0);
     });
-    Object.assign(window.PAINEL, { render, abrirAvisosEntrada, dadosForaDasFilas, COM_FILA, irParaArea, areasPermitidas, toast, esc, ms, iso, dataBR, dataHoraBR, falha, todas, carregar, carregarParte, lerVersoes, ocupado, carregarPJE1, atualizar, baixarPlanilha, textoMagistrados, BALAO_PLANILHA, pessoas, nomes, nomeDe, tipoDe, opcoesPessoas, opcoesTipo, filaDe, linhasFila, ehMinha, colegas, guardar, ler, htmlGestorFila, ehEspecial, PERFIS_METAS, PERFIS_PRODUTIVIDADE, podeVerProd, PERFIS_EMAILS, PERFIS_PARADOS, PERFIS_INSPECAO, prazosRetorno, anotadosDe, marcasVigentesTodas, numeroHTML, MAGISTRADOS, magDoCargo, magPadrao, magOffDe, noPadraoMag, magPassa, alternarMag, letraMagHTML, faixaMagHTML });
+    Object.assign(window.PAINEL, { tem2V, eh11, nomeVara, trocarVara, areaInicial, render, abrirAvisosEntrada, dadosForaDasFilas, COM_FILA, irParaArea, areasPermitidas, toast, esc, ms, iso, dataBR, dataHoraBR, falha, todas, carregar, carregarParte, lerVersoes, ocupado, carregarPJE1, atualizar, baixarPlanilha, textoMagistrados, BALAO_PLANILHA, pessoas, nomes, nomeDe, tipoDe, opcoesPessoas, opcoesTipo, filaDe, linhasFila, ehMinha, colegas, guardar, ler, htmlGestorFila, ehEspecial, PERFIS_METAS, PERFIS_PRODUTIVIDADE, podeVerProd, PERFIS_EMAILS, PERFIS_PARADOS, PERFIS_INSPECAO, prazosRetorno, anotadosDe, marcasVigentesTodas, numeroHTML, MAGISTRADOS, magDoCargo, magPadrao, magOffDe, noPadraoMag, magPassa, alternarMag, letraMagHTML, faixaMagHTML });
     iniciarSessao();
   }
   iniciar();

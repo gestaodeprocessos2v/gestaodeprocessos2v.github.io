@@ -120,7 +120,9 @@
 
   // ---------- Resumo ----------
   // Linhas do Resumo: Totais | Instância | SJ | Serventia | Meta 1 | ... Valores são frações (1 = 100%); "-" = sem dados.
-  function lerResumo(linhas) {
+  // serventia: a da vara do envio (padrão: a 2ª Vara). Arquivo de outra serventia, ou com mais de uma, é recusado.
+  function lerResumo(linhas, serventia) {
+    const VARA_ = serventia || VARA;
     if (!linhas.length) throw new Error('A planilha do Resumo está vazia.');
     const c = colunas(linhas[0]);
     const iInst = c.instancia, iServ = c.serventia;
@@ -132,18 +134,18 @@
     const leitura = l => { const o = {}; for (const { m, i } of colMetas) o[m.id] = valor(l, i); return o; };
     const dados = linhas.slice(1).filter(l => l && l.length);
     const serventias = [...new Set(dados.map(l => txt(l, iServ)).filter(Boolean))];
-    if (!serventias.length) throw new Error('O relatório do Resumo não tem nenhuma linha por serventia. Filtre pela 2ª Vara no Portal BI antes de baixar.');
-    if (serventias.length > 1 || chave(serventias[0]) !== chave(VARA)) {
-      throw new Error(`O relatório do Resumo precisa estar filtrado só pela serventia “${VARA}”. Encontrei: ${serventias.slice(0, 4).join('; ')}${serventias.length > 4 ? '…' : ''}.`);
+    if (!serventias.length) throw new Error(`O relatório do Resumo não tem nenhuma linha por serventia. Filtre pela serventia “${VARA_}” no Portal BI antes de baixar.`);
+    if (serventias.length > 1 || chave(serventias[0]) !== chave(VARA_)) {
+      throw new Error(`O relatório do Resumo precisa estar filtrado só pela serventia “${VARA_}”. Encontrei: ${serventias.slice(0, 4).join('; ')}${serventias.length > 4 ? '…' : ''}.`);
     }
     const instancias = {};
     for (const inst of INSTANCIAS) {
       const l = dados.find(x => txt(x, iInst) === inst && txt(x, iServ));
       if (l) instancias[inst] = leitura(l);
     }
-    if (!Object.keys(instancias).length) throw new Error('Não encontrei as linhas de 1º Grau e JEF da 2ª Vara no relatório do Resumo.');
+    if (!Object.keys(instancias).length) throw new Error(`Não encontrei as linhas de 1º Grau e JEF de “${VARA_}” no relatório do Resumo.`);
     const total = dados.find(x => !txt(x, iInst) && !txt(x, iServ));
-    return { serventia: VARA, vara: total ? leitura(total) : null, instancias, metasLidas: colMetas.map(x => x.m.id) };
+    return { serventia: VARA_, vara: total ? leitura(total) : null, instancias, metasLidas: colMetas.map(x => x.m.id) };
   }
 
   // ---------- Pendentes por Meta ----------
@@ -153,7 +155,8 @@
     return d.toISOString().slice(0, 10);
   };
 
-  function lerPendentes(linhas) {
+  function lerPendentes(linhas, serventia) {
+    const VARA_ = serventia || VARA;
     if (!linhas.length) throw new Error('A planilha de pendentes está vazia.');
     const c = colunas(linhas[0]);
     const iNum = c.numeroprocesso, iInst = c.instancia, iServ = c.serventia;
@@ -176,8 +179,8 @@
     }
     if (!itens.length) throw new Error('O relatório de pendentes não tem nenhum processo.');
     const serv = [...serventias];
-    if (serv.some(s => chave(s) !== chave(VARA))) {
-      throw new Error(`O relatório de pendentes precisa estar filtrado só pela serventia “${VARA}”. Encontrei: ${serv.slice(0, 4).join('; ')}${serv.length > 4 ? '…' : ''}.`);
+    if (serv.some(s => chave(s) !== chave(VARA_))) {
+      throw new Error(`O relatório de pendentes precisa estar filtrado só pela serventia “${VARA_}”. Encontrei: ${serv.slice(0, 4).join('; ')}${serv.length > 4 ? '…' : ''}.`);
     }
     return { itens, total: itens.length, porMeta, porInstancia };
   }
@@ -306,7 +309,8 @@
     for (const it of outros || []) {
       const k = soDig(it.n); if (!k) continue;
       const ja = mapa.get(k), ch = it.ch == null ? null : it.ch;
-      if (!ja || (ch != null && (ja.chegada == null || ch < ja.chegada))) mapa.set(k, { tarefa: it.t || '', chegada: ch, mag: it.m || null });
+      // st: setor da 11ª Vara (gravado na importação da lista da 11ª; na 2ª não existe)
+      if (!ja || (ch != null && (ja.chegada == null || ch < ja.chegada))) mapa.set(k, { tarefa: it.t || '', chegada: ch, mag: it.m || null, st: it.st || '' });
     }
     return mapa;
   }
@@ -316,7 +320,7 @@
     const idx = indexarListas(filas, servidores), fora = indexarOutros(outros);
     return (itens || []).map(it => {
       const k = soDig(it.n), s = idx.get(k), o = s ? null : fora.get(k);
-      return Object.assign({}, it, { lista: s || (o ? { pessoa: null, outro: true, tarefa: o.tarefa, chegada: o.chegada, mag: o.mag } : null) });
+      return Object.assign({}, it, { lista: s || (o ? { pessoa: null, outro: true, tarefa: o.tarefa, chegada: o.chegada, mag: o.mag, st: o.st } : null) });
     });
   }
 

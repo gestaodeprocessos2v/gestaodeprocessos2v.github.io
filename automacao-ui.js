@@ -14,11 +14,11 @@
     jd: { rotulo: 'JD', input: '#jd-arquivo', arquivo: /^[\w .+()-]{1,120}\.xlsx$/i, balao: 'Lê no JD as RPV/PRC das 8 situações (só leitura, nada é alterado no JD) e monta a planilha sozinho; leva alguns minutos. O login no JD continua seu. Precisa do atalho instalado neste computador.' },
     pje1: { rotulo: 'PJE1', input: '#pje1-arquivo', arquivo: /^[\w .+()-]{1,120}\.xlsx$/i, balao: 'Consulta no portal RPV/Precatório do TRF5 (público, só leitura) os processos 08 e 00 até 2018 de Pagamentos e monta a planilha. Pagos, cancelados e arquivados já gravados não são consultados de novo. Precisa do painel aberto como gestor no Edge do painel e do atalho instalado neste computador.' },
     // BI: um botão para cada parte, no painel "Atualizar dados do BI" (a barra de cada uma fica nesse painel, não junto do campo de arquivo).
-    'bi-produtividade': { painel: true, input: '#pr-arq', arquivo: /^[\w .+()-]{1,120}\.xlsx$/i, rotuloBotao: 'Extrair produtividade', semPasta: true, balao: 'Abre o Portal BI, escolhe a 2ª Vara e extrai a Produtividade da equipe (Atividades por Usuário). O login no Portal BI continua seu. Precisa do atalho instalado neste computador.' },
+    'bi-produtividade': { painel: true, input: '#pr-arq', arquivo: /^[\w .+()-]{1,120}\.xlsx$/i, rotuloBotao: 'Extrair produtividade', semPasta: true, balao: 'Abre o Portal BI e extrai a Produtividade da 2ª e da 11ª Vara da equipe (Atividades por Usuário). O login no Portal BI continua seu. Precisa do atalho instalado neste computador.' },
     // Inspeção Integrada: as três listas vão juntas para o mesmo campo (ele aceita vários arquivos), com a carga e o trimestre lidos no BI.
     // A visão geral (.json) é opcional: o script a entrega quando ela fecha com os cartões do BI.
-    'bi-inspecao': { rotulo: 'a Inspeção Integrada', input: '#ins-arquivos', varios: ['criticos', 'semmov', 'conclusao'], opcionais: ['visao'], carga: '#ins-carga', tri: '#ins-tri', arquivo: /^[\w .+()-]{1,120}\.(csv|json)$/i, rotuloBotao: 'Extrair inspeção', balao: 'Abre o painel de Inspeção Integrada do Portal BI (2ª Vara, 3º trimestre) e extrai as três listas, conferidas com os contadores da tela, a visão geral (indicadores dos últimos 12 meses) e a data da carga. Nada é baixado em Downloads. O login no Portal BI continua seu. Precisa do atalho instalado neste computador.' },
-    'bi-metas': { painel: true, input: '#metas-arq-resumo', campos: { resumo: '#metas-arq-resumo', pendentes: '#metas-arq-pend' }, carga: '#metas-carga', arquivo: /^[\w .+()-]{1,120}\.xlsx$/i, rotuloBotao: 'Extrair metas', balao: 'Abre o Portal BI, escolhe a 2ª Vara e extrai as Metas CNJ (Resumo, Pendentes por Meta e as contagens da Meta 3). O login no Portal BI continua seu. Precisa do atalho instalado neste computador.' },
+    'bi-inspecao': { rotulo: 'a Inspeção Integrada', input: '#ins-arquivos', varios: ['criticos', 'semmov', 'conclusao'], opcionais: ['visao'], carga: '#ins-carga', tri: '#ins-tri', arquivo: /^[\w .+()-]{1,120}\.(csv|json)$/i, rotuloBotao: 'Extrair inspeção', balao: 'Abre o painel de Inspeção Integrada do Portal BI (2ª e 11ª Vara, 3º trimestre) e extrai as três listas, conferidas com os contadores da tela, a visão geral (indicadores dos últimos 12 meses) e a data da carga. Nada é baixado em Downloads. O login no Portal BI continua seu. Precisa do atalho instalado neste computador.' },
+    'bi-metas': { painel: true, input: '#metas-arq-resumo', campos: { resumo: '#metas-arq-resumo', pendentes: '#metas-arq-pend' }, carga: '#metas-carga', arquivo: /^[\w .+()-]{1,120}\.xlsx$/i, rotuloBotao: 'Extrair metas', balao: 'Abre o Portal BI e extrai, da 2ª e da 11ª Vara, as Metas CNJ (Resumo, Pendentes por Meta e as contagens da Meta 3). O login no Portal BI continua seu. Precisa do atalho instalado neste computador.' },
   };
   const SUPORTE = typeof window.showDirectoryPicker === 'function';
   const ESPERA_MAX = 12 * 60 * 1000, INTERVALO = 3000;
@@ -99,8 +99,25 @@
     while (Date.now() < fim) { if (cond()) return true; await pausa(500); }
     return cond();
   }
-  async function entregar(alvo, status) {
+  // 11ª Vara (dezembro de 2026): as extrações do BI trazem as duas varas numa passada só; os dados da 11ª vêm em
+  // status.varas['11V'] (arquivos "11V_*" na mesma pasta). O PJe+R traz uma vara por vez, dita em status.vara.
+  const varaAtual = () => (P.st && P.st.vara) || '2V';
+  const chaveCarregado = alvo => alvo + '|' + varaAtual();
+  function statusDaVara(alvo, status) {
+    const v = varaAtual();
+    if (alvo === 'pjer') {
+      if ((status.vara || '2V') !== v) throw new Error(`A última extração do PJe+R é da ${v === '11V' ? '2ª' : '11ª'} Vara. Troque o perfil no PJe e extraia de novo com a ${v === '11V' ? '11ª' : '2ª'} Vara escolhida.`);
+      return status;
+    }
+    if (v === '2V' || !alvo.startsWith('bi')) return status;
+    const sv = status.varas && status.varas['11V'];
+    if (!sv) throw new Error('A última extração do BI não trouxe a 11ª Vara.');
+    if (sv.erro) throw new Error('11ª Vara: ' + sv.erro);
+    return sv;
+  }
+  async function entregar(alvo, statusTodo) {
     const cfg = ALVOS[alvo];
+    const status = statusDaVara(alvo, statusTodo);
     if (alvo === 'bi-metas' && P.metasDefinirM3) P.metasDefinirM3(status.meta3 || {});   // Meta 3 lida do BI (não há campos para digitar)
     // [seletor do campo, nome do arquivo]: um campo só, ou vários (Metas)
     // [seletor do campo, [nomes dos arquivos]]: um arquivo num campo, vários campos (Metas) ou vários arquivos num campo (Inspeção)
@@ -127,7 +144,7 @@
       input.dispatchEvent(new Event('change', { bubbles: true }));   // o painel trata como um arquivo escolhido à mão (prévia)
       await pausa(400);
     }
-    S.carregado[alvo] = status.gerado_em;
+    S.carregado[chaveCarregado(alvo)] = statusTodo.gerado_em;
   }
 
   // ---------- acompanhamento da extração ----------
@@ -178,14 +195,14 @@
     const cfg = ALVOS[alvo], div = document.createElement('div');
     div.className = 'automacao'; div.dataset.alvo = alvo;
     const a = document.createElement('a');
-    a.className = 'btn primario'; a.href = `painel://extrair?alvo=${alvo}`; a.textContent = cfg.rotuloBotao || 'Extrair agora'; a.dataset.aut = 'extrair';
+    a.className = 'btn primario'; a.href = `painel://extrair?alvo=${alvo}${alvo === 'pjer' ? '&vara=' + varaAtual() : ''}`; a.textContent = cfg.rotuloBotao || 'Extrair agora'; a.dataset.aut = 'extrair';
     a.dataset.balao = cfg.balao;
     div.append(a);
     if (SUPORTE) {
       const rot = cfg.semPasta ? '' : !S.pasta ? 'Escolher pasta de entrada' : liberada() ? 'Trocar pasta' : 'Liberar pasta';
       if (rot) div.append(botao(rot, !S.pasta || liberada() ? 'pasta' : 'liberar', 'A pasta onde o script grava os arquivos extraídos (extrator/entrada, no OneDrive). O painel só lê essa pasta.'));
       const st = S.status[alvo];
-      if (liberada() && st && (st.estado === 'concluido' || st.estado === 'parcial') && S.carregado[alvo] !== st.gerado_em) div.append(botao('Carregar a última extração', 'carregar', 'Põe o último arquivo extraído na prévia abaixo.'));
+      if (liberada() && st && (st.estado === 'concluido' || st.estado === 'parcial') && S.carregado[chaveCarregado(alvo)] !== st.gerado_em) div.append(botao('Carregar a última extração', 'carregar', 'Põe o último arquivo extraído na prévia abaixo.'));
     }
     const m = document.createElement('span');
     m.className = 'automacao-msg small muted'; m.setAttribute('role', 'status'); m.textContent = resumo(alvo);
@@ -196,7 +213,7 @@
   P.painelBIGestao = function () {
     return `<section class="painel" id="painel-bi">
       <h2>Atualizar dados do BI</h2>
-      <p>Extraia do Portal BI, para a 2ª Vara, as <b>Metas CNJ</b> (Resumo, Pendentes por Meta e as contagens da Meta 3) e a <b>Produtividade</b> da equipe, cada uma no seu botão (uma não depende da outra). Depois confira as prévias dos dois painéis abaixo e use <b>Gravar tudo</b>. Os campos de arquivo dos painéis continuam valendo para o envio manual.</p>
+      <p>Extraia do Portal BI, para a 2ª e a 11ª Vara numa passada só, as <b>Metas CNJ</b> (Resumo, Pendentes por Meta e as contagens da Meta 3) e a <b>Produtividade</b> da equipe, cada uma no seu botão (uma não depende da outra). Depois confira as prévias dos dois painéis abaixo e use <b>Gravar tudo</b>. Os campos de arquivo dos painéis continuam valendo para o envio manual. As prévias são da vara escolhida na barra verde; para gravar a outra, troque a vara e use <b>Carregar a última extração</b>.</p>
       <div class="automacao" data-alvo="bi-metas"></div>
       <div class="automacao" data-alvo="bi-produtividade"></div>
       <div class="automacao" id="bi-gravar"></div>

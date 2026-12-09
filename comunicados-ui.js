@@ -19,6 +19,7 @@
 
   // ---------- leitura de dados ----------
   P.carregarComunicados = async function () {
+    if (P.tem2V && !P.tem2V()) return;   // só da 2ª Vara: quem só tem a 11ª não lê
     if (!st.sb || !st.email || !st.pessoa) return;
     const c = C();
     try {
@@ -48,6 +49,7 @@
 
   // Canal de tempo real: uma assinatura por login. O evento chega a todos que a RLS deixa ler; a tela confere a lista.
   P.ligarComunicados = function () {
+    if (P.tem2V && !P.tem2V()) return;
     if (!st.sb || !st.pessoa || st.perfil === 'gestor') return;
     const c = C();
     try {

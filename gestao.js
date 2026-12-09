@@ -7,7 +7,12 @@
   const { st, R, SETORES, NOME_SETOR, TIPOS, ROTULO_TIPO, PERFIS, DIA, esc, dataBR, dataHoraBR, toast, falha, todas, iso, ms, pessoas, nomeDe, opcoesPessoas, opcoesTipo, guardar, ler } = P;
   const $ = sel => document.querySelector(sel);
   const render = () => P.render();
-  const PERFIS_OUTROS = ['gestor', 'magistrado', 'visitante'];
+  // Diretor de Secretaria em "Outros acessos": só o da 11ª Vara (sem fila). O da 2ª fica em "Pessoas com fila".
+  const PERFIS_OUTROS = ['gestor', 'magistrado', 'visitante', 'diretor'];
+  // Varas que cada acesso vê (acesso.varas): Magistrado(a) e Visitante escolhem; Diretor da 2ª pode ver também a 11ª.
+  const PERFIS_COM_VARA = ['magistrado', 'visitante', 'diretor'];
+  const varasDe = (v2, v11) => [v2 && '2V', v11 && '11V'].filter(Boolean);
+  const caixasVara = (pref, o, so11) => `<span class="varas-cfg" role="group" aria-label="Varas"><label class="small"><input type="checkbox" id="${pref}-v2"${(o.varas || ['2V']).includes('2V') && !so11 ? ' checked' : ''}${so11 ? ' disabled' : ''}> 2ª Vara</label><label class="small"><input type="checkbox" id="${pref}-v11"${(o.varas || []).includes('11V') || so11 ? ' checked' : ''}${so11 ? ' disabled' : ''}> 11ª Vara</label></span>`;
   const GESTOR_ID = R.GESTOR_ID;
   const DIRETORIA = 'diretoria';   // destino da urgência do gestor: o diretor de secretaria
   const clonar = o => JSON.parse(JSON.stringify(o));
@@ -21,7 +26,9 @@
     const porPessoa = Object.fromEntries(st.acessos.filter(a => a.pessoa_id).map(a => [a.pessoa_id, a.email]));
     for (const p of st.rascunho.pessoas || []) if (p.email == null) p.email = porPessoa[p.id] || '';
     st.rascunho.etiquetasFiltro = R.etiquetasFiltro(st.rascunho);   // formato antigo (só texto) vira { e, s: 'pagamentos' }
-    st.rascOutros = st.acessos.filter(a => !a.pessoa_id).map(a => ({ nome: a.nome, email: a.email, perfil: a.perfil, magistrado: a.magistrado || '', verProd: !!a.ver_produtividade }));
+    const porPessoaV = Object.fromEntries(st.acessos.filter(a => a.pessoa_id).map(a => [a.pessoa_id, a.varas || ['2V']]));
+    for (const p of st.rascunho.pessoas || []) if (p.varas == null) p.varas = porPessoaV[p.id] || ['2V'];
+    st.rascOutros = st.acessos.filter(a => !a.pessoa_id).map(a => ({ nome: a.nome, email: a.email, perfil: a.perfil, magistrado: a.magistrado || '', verProd: !!a.ver_produtividade, varas: a.varas || ['2V'] }));
   }
 
   // Guarda o que o gestor digitou antes de redesenhar (os dados recarregam a qualquer momento).
@@ -60,7 +67,7 @@
 
   // Painel com algo esperando gravação fica com o fundo vermelho suave dos urgentes: é o que tem o botão
   // de gravar ou salvar aceso (prévia de envio lida, tabela ou configuração alterada). Vale também oculto.
-  const BOTOES_GRAVAR = ['gravar-importacao', 'jd-gravar', 'metas-gravar', 'pr-env-gravar', 'pr-eq-salvar', 'tf-salvar', 'ep-salvar', 'cfg-salvar']
+  const BOTOES_GRAVAR = ['gravar-importacao', 'v11-gravar', 'v11-salvar', 'jd-gravar', 'metas-gravar', 'pr-env-gravar', 'pr-eq-salvar', 'tf-salvar', 'ep-salvar', 'cfg-salvar']
     .map(a => `[data-acao="${a}"]:not(:disabled)`).concat('[data-macao="gravar"]:not(:disabled)', '[data-iaacao="gravar"]:not(:disabled)').join(', ');
   function marcarPendentes() {
     document.querySelectorAll('#v-gestao .paineis > section.painel').forEach(s => s.classList.toggle('pendente', !!s.querySelector(BOTOES_GRAVAR)));
@@ -102,7 +109,17 @@
       .map(([id, ativo]) => { const el = ativo && document.getElementById(id); return el && el.files && el.files.length ? el : null; }).filter(Boolean);
     const opc = f => (f ? f() : '');
     // Painel do Gestor: três subseções (botões no topo). Os painéis são os mesmos de antes, só divididos.
-    const corpo = st.abaGestor === 'gextracao' ? `
+    // 11ª Vara escolhida no seletor da barra verde: Extração e Configurações mostram só o que existe na 11ª.
+    const corpo11 = st.vara === '11V' && st.abaGestor === 'gextracao' ? `
+      ${opc(P.painelImportar11)}
+      ${opc(P.painelBIGestao)}
+      ${opc(P.painelInspecaoGestao)}
+      ${opc(P.painelProdGestao)}
+      ${opc(P.painelMetasGestao)}`
+      : st.vara === '11V' && st.abaGestor === 'gconfig' ? `
+      ${opc(P.painelTarefas11)}
+      ${opc(P.painelEquipeGestao)}` : '';
+    const corpo = corpo11 || (st.abaGestor === 'gextracao' ? `
       ${painelImportar()}
       ${opc(P.painelAnalisesGestao)}
       ${opc(P.painelJDGestao)}
@@ -127,7 +144,7 @@
       ${opc(P.painelComunicadoGestao)}
       ${opc(P.painelQuadroGestao)}
       ${painelSituacaoDados()}
-      ${painelUrgencia()}`;
+      ${painelUrgencia()}`);
     v.innerHTML = `<div class="paineis">${corpo}</div>`;
     ligarRecolher(v);
     marcarPendentes();
@@ -205,6 +222,7 @@
   }
 
   async function prepararImportacao() {
+    if (st.vara === '11V') { if (P.prepararImportacao11) await P.prepararImportacao11(); return; }   // lista da 11ª Vara (vara11-ui.js)
     const input = $('#imp-arquivo');
     const arquivo = input && input.files && input.files[0];
     const pessoaFixa = $('#imp-destino').value;
@@ -213,6 +231,12 @@
     try {
       if (!st.tarefas.length) throw new Error('A tabela de tarefas está vazia. Cadastre as tarefas antes de enviar o relatório.');
       const lido = R.lerCsv(await lerArquivo(arquivo));
+      // O CSV não diz a vara: se a maior parte dos processos estiver na lista da 11ª, o arquivo é da 11ª (perfil errado no PJe).
+      try {
+        const v11 = await st.sb.from('vara_lista').select('itens').eq('vara', '11V').maybeSingle();
+        const fr = R.fracaoDaOutraVara(lido.itens, (v11.data && v11.data.itens) || []);
+        if (fr > 0.5) throw new Error(`${Math.round(fr * 100)}% dos processos deste arquivo estão na lista da 11ª Vara: parece ser a lista da 11ª. Troque o perfil no PJe para a 2ª Vara e extraia de novo.`);
+      } catch (e) { if (/11ª Vara/.test(e.message || '')) throw e; console.warn('Não consegui conferir com a lista da 11ª.', e); }
       Object.assign(st.importacao, {
         arquivo: arquivo.name, lidos: lido.itens.length, semData: lido.semData, itens: lido.itens,
         resultado: R.prepararLista(lido.itens, st.mapaTarefas, st.config, pessoaFixa || null, st.etiquetasPrioridade),
@@ -384,7 +408,7 @@
   // Último envio de cada fonte e a idade. Passando do prazo (horas), a linha fica com o fundo dos urgentes.
   // Prazo null = só informa. O Gestor escolhe o prazo de cada fonte na coluna "Prazo" (config, chave 'prazos_dados',
   // valor { fonte: horas | null }); sem escolha, vale o padrão abaixo.
-  const LIMITE_DADOS_H = { pjer: 24, jd: 7 * 24, pje1: 7 * 24, metas: 7 * 24, prod: 7 * 24, inspecao: 7 * 24, analises: null };
+  const LIMITE_DADOS_H = { pjer11: 168, pjer: 24, jd: 7 * 24, pje1: 7 * 24, metas: 7 * 24, prod: 7 * 24, inspecao: 7 * 24, analises: null };
   const OPCOES_PRAZO_H = [24, 48, 72, 96, 120, 144, 168];
   const textoPrazo = h => (h == null ? 'Sem prazo' : h === 24 ? '24 horas' : `${h / 24} dias`);
   function prazoDados(id) {
@@ -411,13 +435,16 @@
   }
   function painelSituacaoDados() {
     const ultimoEnvio = l => (l && l.length ? emMs(l[0].enviado_em) : null);
+    // Metas, Produtividade e Inspeção mostram a vara escolhida por último no seletor (Extração de dados).
+    const doVara = st.vara === '11V' ? ' (11ª Vara)' : '';
     const fontes = [
       ['pjer', 'Relatório do PJe+R (filas)', emMs(st.resumo && st.resumo.semanal && st.resumo.semanal.em)],
+      ['pjer11', 'Relatório do PJe+R (11ª Vara)', st.vara11Em || null],
       ['jd', 'RPV/PRC do JD', st.jd && st.jd.em],
       ['pje1', 'Requisitórios do PJE1', st.pje1 && st.pje1.em],
-      ['metas', 'Metas CNJ', ultimoEnvio(st.metas && st.metas.envios)],
-      ['prod', 'Produtividade', ultimoEnvio(st.prod && st.prod.envios)],
-      ['inspecao', 'Inspeção Integrada (BI)', st.inspecao && st.inspecao.envio && st.inspecao.envio.enviadoEm],
+      ['metas', 'Metas CNJ' + doVara, ultimoEnvio(st.metas && st.metas.envios)],
+      ['prod', 'Produtividade' + doVara, ultimoEnvio(st.prod && st.prod.envios)],
+      ['inspecao', 'Inspeção Integrada (BI)' + doVara, st.inspecao && st.inspecao.envio && st.inspecao.envio.enviadoEm],
       ['analises', 'Análises da IA (última gravação)', st.analises && st.analises.ultimaGravacao],
       ['juiza', 'Recomendações do(a) magistrado(a) (última gravação)', st.juiza && st.juiza.ultimaGravacao],
     ];
@@ -766,14 +793,15 @@
       <select id="cfg-p-tipo-${i}" aria-label="Perfil">${opcoesTipo(p.tipo)}</select>
       <input type="text" id="cfg-p-email-${i}" value="${esc(p.email || '')}" aria-label="E-mail Google" inputmode="email" autocomplete="off" placeholder="E-mail Google (Gmail)">
       <button class="btn" type="button" data-acao="cfg-remover-pessoa" data-i="${i}">Remover</button>
+      ${p.tipo === 'diretor' ? `<label class="small ver-prod" data-balao="Também vê Metas CNJ, Produtividade, Processos Parados e Inspeção da 11ª Vara (seletor de vara)" aria-description="Também vê Metas CNJ, Produtividade, Processos Parados e Inspeção da 11ª Vara (seletor de vara)"><input type="checkbox" id="cfg-p-v11-${i}"${(p.varas || []).includes('11V') ? ' checked' : ''}> Vê também a 11ª Vara</label>` : ''}
       ${p.tipo === 'eventual' ? `<div class="marcar-cfg eventual-setores" role="group" aria-label="Setores de ${esc(p.nome)}"><span class="small muted">Setores em que trabalha (além dos compartilhados em que estiver marcado):</span>${SETORES.map(([id, n]) => `<label><input type="checkbox" id="cfg-p-set-${i}-${id}"${(Array.isArray(p.setores) ? p.setores : R.SETORES_EVENTUAL_PADRAO).includes(id) ? ' checked' : ''}> ${n}</label>`).join('')}</div>` : ''}</div>`).join('');
     const outros = st.rascOutros || [];
-    const opcPerfil = sel => PERFIS_OUTROS.map(id => `<option value="${id}"${sel === id ? ' selected' : ''}>${PERFIS[id]}</option>`).join('');
+    const opcPerfil = sel => PERFIS_OUTROS.map(id => `<option value="${id}"${sel === id ? ' selected' : ''}>${PERFIS[id]}${id === 'diretor' ? ' (só 11ª Vara)' : ''}</option>`).join('');
     const outrosH = outros.map((o, i) => {
       const eu = o.email === st.email;
       return `<div class="acesso-cfg">
       <input type="text" id="cfg-o-nome-${i}" value="${esc(o.nome)}" aria-label="Nome">
-      <span class="perfil-cel"><select id="cfg-o-perfil-${i}" aria-label="Perfil" ${eu ? 'disabled' : ''}>${opcPerfil(o.perfil)}</select>${o.perfil === 'magistrado' ? `<select id="cfg-o-mag-${i}" aria-label="Magistrado(a): titular ou substituta"><option value=""${!o.magistrado ? ' selected' : ''}>Não definido</option><option value="T"${o.magistrado === 'T' ? ' selected' : ''}>Titular</option><option value="S"${o.magistrado === 'S' ? ' selected' : ''}>Substituta</option></select>` : ''}${o.perfil === 'visitante' ? `<label class="small ver-prod" data-balao="Abre também a área Produtividade da Vara (dados por pessoa) para este Visitante" aria-description="Abre também a área Produtividade da Vara (dados por pessoa) para este Visitante"><input type="checkbox" id="cfg-o-prod-${i}"${o.verProd ? ' checked' : ''}> Vê a Produtividade</label>` : ''}</span>
+      <span class="perfil-cel"><select id="cfg-o-perfil-${i}" aria-label="Perfil" ${eu ? 'disabled' : ''}>${opcPerfil(o.perfil)}</select>${o.perfil === 'magistrado' ? `<select id="cfg-o-mag-${i}" aria-label="Magistrado(a): titular ou substituta"><option value=""${!o.magistrado ? ' selected' : ''}>Não definido</option><option value="T"${o.magistrado === 'T' ? ' selected' : ''}>Titular</option><option value="S"${o.magistrado === 'S' ? ' selected' : ''}>Substituta</option></select>` : ''}${o.perfil === 'visitante' ? `<label class="small ver-prod" data-balao="Abre também a área Produtividade da Vara (dados por pessoa) para este Visitante" aria-description="Abre também a área Produtividade da Vara (dados por pessoa) para este Visitante"><input type="checkbox" id="cfg-o-prod-${i}"${o.verProd ? ' checked' : ''}> Vê a Produtividade</label>` : ''}${PERFIS_COM_VARA.includes(o.perfil) ? caixasVara('cfg-o-' + i, o, o.perfil === 'diretor') : ''}</span>
       <input type="text" id="cfg-o-email-${i}" value="${esc(o.email || '')}" aria-label="E-mail Google" inputmode="email" autocomplete="off" placeholder="E-mail Google (Gmail)" ${eu ? 'disabled' : ''}>
       <button class="btn" type="button" data-acao="cfg-remover-outro" data-i="${i}" ${eu ? 'disabled data-balao="Seu próprio acesso não pode ser removido" data-balao-dir="dir" aria-description="Seu próprio acesso não pode ser removido"' : ''}>Remover</button></div>`;
     }).join('');
@@ -907,6 +935,7 @@
       const nome = val(`cfg-p-nome-${i}`); if (nome != null && nome.trim()) p.nome = nome.trim();
       const tipo = val(`cfg-p-tipo-${i}`); if (tipo) p.tipo = tipo;
       const email = val(`cfg-p-email-${i}`); if (email != null) p.email = email.trim();
+      const pv = document.getElementById(`cfg-p-v11-${i}`); if (pv) p.varas = varasDe(true, pv.checked);
       // Servidor eventual: setores marcados (as caixas só existem para quem já estava como eventual na tela).
       if (document.getElementById(`cfg-p-set-${i}-${SETORES[0][0]}`)) p.setores = SETORES.map(([id]) => id).filter(id => { const el = document.getElementById(`cfg-p-set-${i}-${id}`); return el && el.checked; });
     });
@@ -915,6 +944,8 @@
       const perfil = val(`cfg-o-perfil-${i}`); if (perfil) o.perfil = perfil;
       const mag = val(`cfg-o-mag-${i}`); if (mag != null) o.magistrado = mag;
       const pr = document.getElementById(`cfg-o-prod-${i}`); if (pr) o.verProd = pr.checked;
+      const v2 = document.getElementById(`cfg-o-${i}-v2`), v11 = document.getElementById(`cfg-o-${i}-v11`);
+      if (v2 && v11 && !v2.disabled) o.varas = varasDe(v2.checked, v11.checked);
       const email = val(`cfg-o-email-${i}`); if (email != null) o.email = email.trim();
     });
     (c.regrasClasse || []).forEach((r, i) => {
@@ -1005,14 +1036,17 @@
       for (const p of c.pessoas || []) {
         if (!p.nome) throw new Error('Há uma pessoa sem nome.');
         const e = checa(p.nome, p.email, p.nome);
-        if (e) desejados.push({ email: e, nome: p.nome, perfil: p.tipo || 'servidor', pessoa_id: p.id, magistrado: null, ver_produtividade: false });
+        if (e) desejados.push({ email: e, nome: p.nome, perfil: p.tipo || 'servidor', pessoa_id: p.id, magistrado: null, ver_produtividade: false, varas: p.tipo === 'diretor' ? varasDe(true, (p.varas || []).includes('11V')) : ['2V'] });
       }
       for (const o of outros) {
         if (!o.email && !o.nome) continue;
         if (!o.nome) throw new Error('Há um acesso sem nome.');
         if (!o.email) throw new Error(`Informe o e-mail de ${o.nome}.`);
         // magistrado: 'T' (titular) ou 'S' (substituta), só para o perfil Magistrado(a); define o padrão do filtro das Metas
-        desejados.push({ email: checa(o.nome, o.email, o.nome), nome: o.nome, perfil: o.perfil, pessoa_id: null, magistrado: o.perfil === 'magistrado' && (o.magistrado === 'T' || o.magistrado === 'S') ? o.magistrado : null, ver_produtividade: o.perfil === 'visitante' && !!o.verProd });
+        // varas: Magistrado(a) e Visitante, as marcadas (ao menos uma); Diretor sem fila, só a 11ª; Gestor, as duas (o banco trata como as duas).
+        const varas = o.perfil === 'diretor' ? ['11V'] : o.perfil === 'gestor' ? ['2V'] : (o.varas && o.varas.length ? o.varas : null);
+        if (!varas) throw new Error(`Marque ao menos uma vara para ${o.nome}.`);
+        desejados.push({ email: checa(o.nome, o.email, o.nome), nome: o.nome, perfil: o.perfil, pessoa_id: null, magistrado: o.perfil === 'magistrado' && (o.magistrado === 'T' || o.magistrado === 'S') ? o.magistrado : null, ver_produtividade: o.perfil === 'visitante' && !!o.verProd, varas });
       }
     } catch (e) { toast(e.message); return; }
     const eu = desejados.find(d => d.email === st.email);
@@ -1025,7 +1059,7 @@
       if (sair.length) { const { error } = await sb.from('acesso').delete().in('email', sair); if (error) throw error; }
       if (desejados.length) { const { error } = await sb.from('acesso').upsert(desejados, { onConflict: 'email' }); if (error) throw error; }
       const valor = clonar(c);
-      for (const p of valor.pessoas || []) delete p.email;   // e-mails ficam só na tabela de acessos, visível ao gestor
+      for (const p of valor.pessoas || []) { delete p.email; delete p.varas; }   // e-mail e varas ficam só na tabela de acessos   // e-mails ficam só na tabela de acessos, visível ao gestor
       const { error } = await sb.from('config').upsert({ chave: 'geral', valor, atualizado_em: iso(Date.now()), atualizado_por: st.email }, { onConflict: 'chave' });
       if (error) throw error;
       st.rascunho = null; st.rascOutros = null; st.cfgAlterada = false;

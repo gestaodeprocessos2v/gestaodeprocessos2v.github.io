@@ -424,6 +424,8 @@ body { margin: 0; }
 .acesso-cfg .perfil-cel { flex-direction: row; }
 .acesso-cfg .perfil-cel select { flex: 0 1 10rem; min-width: 0; }
 .acesso-cfg .ver-prod { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.acesso-cfg .varas-cfg { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.acesso-cfg .varas-cfg label { display: flex; align-items: center; gap: 4px; }
 .pessoa-cfg { grid-template-columns: minmax(0, 1fr) minmax(0, 10rem) minmax(0, 1.3fr) auto; }
 .cab-cfg { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
 @media (max-width: 560px) {
@@ -433,6 +435,8 @@ body { margin: 0; }
 .marca-nome[hidden]{display:none}
 .topo .ver-como { background: var(--band-2); color: var(--band-ink); border: 0; border-radius: var(--r); padding: 8px 10px; font: inherit; font-weight: 600; max-width: 100%; }
 .ver-como[hidden] { display: none; }
+/* Seletor de vara (2ª / 11ª): mesma aparência do "Ver a fila como…"; só para quem vê as duas varas. */
+.topo .sel-vara { max-width: 12rem; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
 /* Cartões de contagem como atalhos para as listas */

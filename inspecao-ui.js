@@ -24,7 +24,7 @@
     d.carregando = true; d.checadoVer = st.versoes ? st.versoes.inspecao : undefined;
     try {
       const { data, error } = await st.sb.from('inspecao_envios').select('id,carga_bi,enviado_em,enviado_por,trimestre,n_criticos,n_semmov,n_conclusao,arquivos')
-        .order('carga_bi', { ascending: false }).order('id', { ascending: false }).limit(1);
+        .eq('vara', st.vara).order('carga_bi', { ascending: false }).order('id', { ascending: false }).limit(1);
       if (error) throw error;
       const e = data && data[0];
       if (!e) { d.envio = null; d.itens = []; d.itensDe = null; }
@@ -49,7 +49,7 @@
     d.carregandoVisao = true;
     const para = d.envio ? d.envio.id : null;
     try {
-      const { data, error } = await st.sb.from('inspecao_envios').select('id,carga_bi,trimestre,visao').not('visao', 'is', null)
+      const { data, error } = await st.sb.from('inspecao_envios').select('id,carga_bi,trimestre,visao').eq('vara', st.vara).not('visao', 'is', null)
         .order('carga_bi', { ascending: false }).order('id', { ascending: false }).limit(1);
       if (error) throw error;
       const e = data && data[0];
@@ -61,30 +61,40 @@
   }
 
   // Tarefas fora das filas (fora_vara.parados): as mesmas que a área Processos Parados lê; só entram aqui para achar a tarefa atual.
-  const ext = { itens: [], lidoLista: -1, carregando: false };
+  // 11ª Vara (sem filas): a tarefa, o setor e a chegada vêm da lista da 11ª (vara_lista.parados).
+  const eh11 = () => st.vara === '11V';
+  const extPorVara = { '2V': { itens: [], lidoLista: -1, carregando: false, em: null }, '11V': { itens: [], lidoLista: -1, carregando: false, em: null } };
+  const extDe = () => extPorVara[st.vara] || extPorVara['2V'];
   async function carregarExtras(ultimaLista) {
+    const vara = st.vara, ext = extPorVara[vara];
     ext.carregando = true;
     try {
-      const { data, error } = await st.sb.from('fora_vara').select('parados').eq('id', 1).maybeSingle();
+      const { data, error } = vara === '11V' ? await st.sb.from('vara_lista').select('parados,importado_em').eq('vara', '11V').maybeSingle()
+        : await st.sb.from('fora_vara').select('parados').eq('id', 1).maybeSingle();
       if (error) throw error;
-      ext.itens = (data && data.parados) || [];
+      ext.itens = (data && data.parados) || []; ext.em = data && data.importado_em ? ms(data.importado_em) : null;
     } catch (e) { console.error(e); }
     ext.lidoLista = ultimaLista; ext.carregando = false;
     if (st.area === 'inspecao') render();
   }
-  const dataLista = () => st.filas.reduce((m, r) => Math.max(m, ms(r.importado_em) || 0), 0);
+  const antesVL = P.varaListaMudou;
+  P.varaListaMudou = () => { extPorVara['11V'].lidoLista = -1; if (antesVL) antesVL(); if (st.area === 'inspecao') render(); };
+  const dataLista = () => eh11() ? (extDe().em || 0) : st.filas.reduce((m, r) => Math.max(m, ms(r.importado_em) || 0), 0);
 
   // ---------- junção com o painel: tarefa atual, setor, chegada e magistrado(a) ----------
   let rotExtras = new Map();
-  const rotuloSetor = s => NOME_SETOR[s] || rotExtras.get(s) || '';
+  const NOME_S11 = Object.assign(Object.fromEntries(R.SETORES_11), { [R.SEM_CADASTRO_11]: 'Sem cadastro' });
+  const rotuloSetor = s => (eh11() ? NOME_S11[s] : NOME_SETOR[s]) || rotExtras.get(s) || '';
   function nomearExtras(base) {
     rotExtras = new Map();
     for (const l of base) if (l.rotSetor && !rotExtras.has(l.s)) rotExtras.set(l.s, NOMES_PAINEL.has(R.normTexto(l.rotSetor)) ? l.rotSetor + ' (fora das filas)' : l.rotSetor);
   }
   function montarLinhas() {
     const d = D(), carga = d.envio ? d.envio.carga : null;
-    const base = R.linhasPorSetor({ filas: st.filas, extras: ext.itens, setores: CHAVES_SETOR, tarefas: st.mapaTarefas, marcas: P.marcasVigentesTodas(), urgencias: st.urgencias, prazos: P.prazosRetorno() });
-    nomearExtras(base);
+    const ext = extDe();
+    const base = eh11() ? R.linhasDaVara(ext.itens)
+      : R.linhasPorSetor({ filas: st.filas, extras: ext.itens, setores: CHAVES_SETOR, tarefas: st.mapaTarefas, marcas: P.marcasVigentesTodas(), urgencias: st.urgencias, prazos: P.prazosRetorno() });
+    if (eh11()) rotExtras = new Map(); else nomearExtras(base);
     const porNumero = new Map();
     for (const l of base) { const k = R.soDigitos(l.n); (porNumero.get(k) || porNumero.set(k, []).get(k)).push(l); }
     return d.itens.map(it => {
@@ -192,9 +202,10 @@
     const opLista = I.LISTAS.map(([x, rot]) => ({ x, rot, n: cont(r => r.listas.includes(x), 'lista') })).filter(o => o.n || o.x === f.lista).map(o => opcaoHTML(o.x, o.rot, o.n, f.lista)).join('');
     const opPrio = [1, 2, 3, 4, 5].map(n => ({ n, n2: cont(r => r.a.n === n, 'prio') })).filter(o => o.n2 || String(o.n) === String(f.prio)).map(o => opcaoHTML(o.n, `${o.n} - ${I.ROTULO_PRIORIDADE[o.n]}`, o.n2, f.prio)).join('');
     const contaSetor = new Map(); for (const r of todas) if (passa(r, 'setor')) { const s = contaSetor.get(r.setorKey) || { n: 0, rot: r.setor }; s.n++; contaSetor.set(r.setorKey, s); }
-    const opSetores = SETORES.filter(([x]) => contaSetor.get(x) || x === f.setor).map(([x, rot]) => opcaoHTML(x, rot, (contaSetor.get(x) || {}).n || 0, f.setor)).join('');
-    const extrasIds = [...contaSetor.keys()].filter(x => !CHAVES_SETOR.includes(x) && x !== FORA).sort((a, b) => contaSetor.get(a).rot.localeCompare(contaSetor.get(b).rot, 'pt-BR'));
-    if (f.setor && !CHAVES_SETOR.includes(f.setor) && f.setor !== FORA && !extrasIds.includes(f.setor)) extrasIds.push(f.setor);
+    const opSetores = (eh11() ? [...R.SETORES_11, [R.SEM_CADASTRO_11, 'Sem cadastro']] : SETORES).filter(([x]) => contaSetor.get(x) || x === f.setor).map(([x, rot]) => opcaoHTML(x, rot, (contaSetor.get(x) || {}).n || 0, f.setor)).join('');
+    const fixos = eh11() ? R.SETORES_11.map(x => x[0]).concat(R.SEM_CADASTRO_11) : CHAVES_SETOR;
+    const extrasIds = [...contaSetor.keys()].filter(x => !fixos.includes(x) && x !== FORA).sort((a, b) => contaSetor.get(a).rot.localeCompare(contaSetor.get(b).rot, 'pt-BR'));
+    if (f.setor && !eh11() && !CHAVES_SETOR.includes(f.setor) && f.setor !== FORA && !extrasIds.includes(f.setor)) extrasIds.push(f.setor);
     const opExtras = extrasIds.map(x => opcaoHTML(x, (contaSetor.get(x) || {}).rot || rotuloSetor(x) || x.slice(2), (contaSetor.get(x) || {}).n || 0, f.setor)).join('')
       + (contaSetor.get(FORA) || f.setor === FORA ? opcaoHTML(FORA, ROT_FORA, (contaSetor.get(FORA) || {}).n || 0, f.setor) : '');
     const faixa = faixaMagHTML(f, letra => cont(r => r.mag === letra, 'mag'), 'ins-', 'rot-mag-inspecao');
@@ -276,7 +287,7 @@
       arquivo: 'inspecao-visao-geral', titulo: 'Inspeção Integrada · Visão geral', aba: 'Visão geral',
       colunas: [{ t: 'Mês', largura: 12 }].concat(cols.map(c => ({ t: c.rot + (c.ind.un === 'dias' ? ' (dias)' : ''), tipo: c.ind.un === 'dias' ? 'decimal' : 'numero', largura: 18 }))),
       linhas: v.meses.map((m, i) => [I.rotuloMes(m, true)].concat(cols.map(c => v.series[c.s][i]))),
-      fonte: [`Carga do BI: ${dataHoraBR(d.visaoCarga)}`, 'Painel "Inspeção integrada" do BI, aba Visão Geral (2ª Vara Federal)', I.RESSALVA.planilha], filtros: [],
+      fonte: [`Carga do BI: ${dataHoraBR(d.visaoCarga)}`, 'Painel "Inspeção integrada" do BI, aba Visão Geral (' + P.nomeVara() + ')', I.RESSALVA.planilha], filtros: [],
       total: `${v.meses.length} meses`,
     });
   }
@@ -292,7 +303,7 @@
       ${v.meses.map((m, i) => `<tr><td class="nowrap">${esc(I.rotuloMes(m, true))}</td>${cols.map(c => `<td class="n">${valorInd(c.ind, v.series[c.s][i])}</td>`).join('')}</tr>`).join('')}
       </tbody></table></div>
       <div class="linha-botoes"><button type="button" class="btn" data-acao="ins-visao-xlsx" data-balao="Baixa em .xlsx a tabela mês a mês desta tela." aria-description="Baixa em .xlsx a tabela mês a mês desta tela.">Baixar planilha</button></div></section>`;
-    return `<p class="atualizacao">Carga do BI: ${dataHoraBR(d.visaoCarga)}${d.visaoTri ? ' · ' + esc(d.visaoTri) : ''} · De ${esc(I.rotuloMes(v.meses[0], true))} a ${esc(I.rotuloMes(v.meses[n - 1], true))} · Números do painel “Inspeção integrada” do BI, aba Visão Geral, para a 2ª Vara Federal · A variação compara com o mesmo mês do ano anterior, como no BI.</p>
+    return `<p class="atualizacao">Carga do BI: ${dataHoraBR(d.visaoCarga)}${d.visaoTri ? ' · ' + esc(d.visaoTri) : ''} · De ${esc(I.rotuloMes(v.meses[0], true))} a ${esc(I.rotuloMes(v.meses[n - 1], true))} · Números do painel “Inspeção integrada” do BI, aba Visão Geral, para a ${esc(P.nomeVara())} · A variação compara com o mesmo mês do ano anterior, como no BI.</p>
       ${antiga}${d.erroVisao ? '<div class="aviso">Não consegui atualizar agora; a tela mostra a última visão geral lida.</div>' : ''}
       <div class="metas-grid ins-visao">${I.VISAO_INDICADORES.map(ind => cartaoVisao(ind, v)).join('')}</div>
       ${tabela}`;
@@ -313,7 +324,7 @@
       if (!d.carregandoVisao && d.checadoEm && d.visaoPara !== (d.envio ? d.envio.id : null)) carregarVisao();
       h = telaVisao();
     } else {
-      const ultimaLista = dataLista();
+      const ext = extDe(), ultimaLista = eh11() ? 0 : dataLista();
       if (!ext.carregando && ext.lidoLista !== ultimaLista) carregarExtras(ultimaLista);
       h = tela();
     }
@@ -414,8 +425,8 @@
       </div>` : '';
     const aviso = s.lotes.length && faltam.length ? `<div class="aviso novo">Faltam: ${esc(faltam.join(', '))}. Só dá para gravar com as três listas, da mesma carga do BI.</div>` : '';
     return `<section class="painel">
-      <h2>Enviar a Inspeção Integrada (BI)</h2>
-      <p>Use <b>Extrair inspeção</b>: o painel recebe as três listas, a visão geral (indicadores dos últimos 12 meses, para a aba “Visão geral” da área), a data da carga e o trimestre lidos no BI, e você confere a prévia e grava. À mão: no painel “Inspeção integrada” do BI (serventia “PB - 2ª Vara Federal”), abra o trimestre, a aba “Processos críticos e sem movimentação” e use o botão <b>Exportar</b> de cada uma das três listas; escolha aqui os três arquivos .csv de uma vez e digite a data e hora do “Dados atualizados em”. O painel reconhece cada lista pelas colunas. Cada envio entra como a carga mais recente; os 20 últimos ficam guardados.</p>
+      <h2>Enviar a Inspeção Integrada (BI) · ${esc(P.nomeVara())}</h2>
+      <p>Use <b>Extrair inspeção</b>: o painel recebe as três listas, a visão geral (indicadores dos últimos 12 meses, para a aba “Visão geral” da área), a data da carga e o trimestre lidos no BI, e você confere a prévia e grava. À mão: no painel “Inspeção integrada” do BI (serventia “${esc(P.VARAS[st.vara].serventia)}”), abra o trimestre, a aba “Processos críticos e sem movimentação” e use o botão <b>Exportar</b> de cada uma das três listas; escolha aqui os três arquivos .csv de uma vez e digite a data e hora do “Dados atualizados em”. O painel reconhece cada lista pelas colunas. Cada envio entra como a carga mais recente; os 20 últimos ficam guardados.</p>
       ${atual}
       <label class="campo"><span>Arquivos .csv do BI (os três)</span><input type="file" id="ins-arquivos" accept=".csv,text/csv,text/plain,.json,application/json" multiple></label>
       <label class="campo"><span>Data e hora da carga do BI (“Dados atualizados em”, no cabeçalho do painel)</span><input type="datetime-local" id="ins-carga" value="${esc(s.carga)}"></label>
@@ -436,7 +447,7 @@
     try {
       const { error } = await st.sb.rpc('gravar_inspecao', {
         p_carga: iso(em), p_trimestre: s.tri || '', p_arquivos: s.lotes.map(l => ({ nome: l.nome, lista: l.lista, n: l.itens.length })), p_itens: itens,
-        p_n_criticos: c.criticos, p_n_semmov: c.semmov, p_n_conclusao: c.conclusao, p_email: st.email, p_visao: s.visao || null,
+        p_n_criticos: c.criticos, p_n_semmov: c.semmov, p_n_conclusao: c.conclusao, p_email: st.email, p_visao: s.visao || null, p_vara: st.vara,
       });
       if (error) throw error;
       st.insImp = null;
