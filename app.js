@@ -128,7 +128,7 @@
   }
 
   // Planilha (.xlsx) no padrão do painel (decisões do Alberto, 18/11/2026): a lista que está na tela, com os filtros escolhidos,
-  // em tabela do Excel ("Estilo de Tabela Média 16", padrão de Metas.gerarXlsx) e, acima dela, título, fonte dos dados, só os
+  // em tabela do Excel (visual do painel, padrão de Metas.gerarXlsx) e, acima dela, título, fonte dos dados, só os
   // filtros escolhidos ("nenhum" sem filtro) e o total, com fundo branco. colunas/linhas: como em Metas.gerarXlsx.
   const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const diaHoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
