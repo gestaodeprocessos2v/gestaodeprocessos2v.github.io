@@ -171,7 +171,7 @@
   ];
   function baixarPlanilha() {
     const f = st.fInspecao, e = D().envio;
-    const linhas = listaAtual.map(r => [r.n, ({ T: 'Titular', S: 'Substituta' })[r.mag] || '', r.classe, r.tarefa + (r.tarefaBI ? ' (BI)' : ''), r.setor, r.cheg, r.it.l.map(x => I.ROTULO_LISTA[x]).join(', '),
+    const linhas = listaAtual.map(r => [r.n, P.nomeMag(r.mag), r.classe, r.tarefa + (r.tarefaBI ? ' (BI)' : ''), r.setor, r.cheg, r.it.l.map(x => I.ROTULO_LISTA[x]).join(', '),
       `${r.a.n} - ${r.a.rotulo}`, r.dias, r.it.imp || '', r.it.mt || '', r.it.um || null, r.it.umv || '', r.it.dc || null, r.it.tc || '', r.a.motivos.join('; ')]);
     P.baixarPlanilha({
       arquivo: 'inspecao-integrada', titulo: 'Inspeção Integrada', aba: 'Inspeção', colunas: COLUNAS_XLSX, linhas,

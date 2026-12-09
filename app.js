@@ -142,7 +142,7 @@
     toast(`Planilha com ${linhas.length === 1 ? '1 linha' : linhas.length.toLocaleString('pt-BR') + ' linhas'} baixada.`);
   }
   // Texto do filtro de magistrado(a) para o topo da planilha: sempre aparece.
-  const textoMagistrados = f => { const ligados = MAGISTRADOS.filter(m => !magOffDe(f).includes(m[0])); return ligados.length === 1 ? ligados[0][2] : 'Titular e Substituta'; };
+  const textoMagistrados = f => { const todos = magistrados(), ligados = todos.filter(m => !magOffDe(f).includes(m[0])); return ligados.length === 1 ? ligados[0][2] : 'Titular e ' + todos[1][1]; };
   const BALAO_PLANILHA = o => `Baixa em .xlsx ${o} que estão na tela, com os filtros aplicados`;
 
   function falha(e) {
@@ -1022,9 +1022,13 @@
   }
 
   // ---------- magistrado (titular ou substituta) ----------
-  // A letra vem do cargo judicial da lista do PJe. O titular é homem e a substituta é mulher: os textos vão no masculino e no feminino.
+  // A letra vem do cargo judicial da lista do PJe. O titular é homem. Na 2ª Vara a substituta é mulher; na 11ª, o substituto é homem.
   // Letra, rótulo do botão, cargo por extenso (balão) e cor. Vale na Fila, no Geral, na aba Eventual, na fila do gestor e nas Metas (metas-ui.js).
   const MAGISTRADOS = [['T', 'Titular', 'Juiz Federal Titular', '--prod-1'], ['S', 'Substituta', 'Juíza Federal Substituta', '--prod-4']];
+  const MAGISTRADOS_11 = [MAGISTRADOS[0], ['S', 'Substituto', 'Juiz Federal Substituto', '--prod-4']];
+  // Textos da vara na tela. Fora das áreas por vara (Fila, E-mails, fila do gestor) vale sempre a 2ª, mesmo com a 11ª escolhida.
+  const magistrados = () => (eh11() && AREAS_VARA.includes(st.area) ? MAGISTRADOS_11 : MAGISTRADOS);
+  const nomeMag = letra => (magistrados().find(x => x[0] === letra) || [])[1] || '';
   const magDoCargo = cg => R.magistradoDeCargo(cg);
   // Padrão ao abrir: quem entra como magistrado (titular ou substituta, cadastrado na Gestão) vê só os seus processos, com o botão do outro
   // desligado; os demais perfis, e magistrado sem cadastro de titular/substituta, abrem com os dois ligados. Nada é lembrado entre acessos.
@@ -1053,14 +1057,14 @@
   const magPassa = (f, letra) => { const off = magOffDe(f); return letra ? !off.includes(letra) : off.length < MAGISTRADOS.length; };
   const alternarMag = (f, letra) => { const off = magOffDe(f); f.magOff = off.includes(letra) ? off.filter(x => x !== letra) : [...off, letra]; };
   // Letra colada ao fim do número; o cargo por extenso só no balão. Fica fora do data-n: copiar leva só o número.
-  const letraMagHTML = letra => { const m = MAGISTRADOS.find(x => x[0] === letra); return m ? `<span class="mag" data-balao="${esc(m[2])}">${letra}</span>` : ''; };
+  const letraMagHTML = letra => { const m = magistrados().find(x => x[0] === letra); return m ? `<span class="mag" data-balao="${esc(m[2])}">${letra}</span>` : ''; };
   // Faixa de botões liga/desliga; contar(letra) devolve a quantidade de cada botão; pre é o prefixo das ações ('' ou 'metas-').
   function faixaMagHTML(f, contar, pre, idRot) {
     const off = magOffDe(f);
-    const botoes = MAGISTRADOS.map(([l, nome, cargo, cor]) => { const n = contar(l); return `<button type="button" class="prod-chip" aria-pressed="${!off.includes(l)}" data-acao="${pre}mag" data-v="${l}" style="--c:var(${cor})" data-balao="${esc(`${cargo}: ${n.toLocaleString('pt-BR')} ${n === 1 ? 'processo' : 'processos'} (letra ${l})`)}"><i></i>${esc(nome)}</button>`; }).join('');
+    const botoes = magistrados().map(([l, nome, cargo, cor]) => { const n = contar(l); return `<button type="button" class="prod-chip" aria-pressed="${!off.includes(l)}" data-acao="${pre}mag" data-v="${l}" style="--c:var(${cor})" data-balao="${esc(`${cargo}: ${n.toLocaleString('pt-BR')} ${n === 1 ? 'processo' : 'processos'} (letra ${l})`)}"><i></i>${esc(nome)}</button>`; }).join('');
     // Aviso do dia: só enquanto a tela está no padrão do dia, para ninguém achar que os processos sumiram.
     const dia = magDoDia(f), noPadrao = noPadraoMag(f);
-    const md = dia && MAGISTRADOS.find(x => x[0] === dia), outro = dia && MAGISTRADOS.find(x => x[0] !== dia);
+    const md = dia && magistrados().find(x => x[0] === dia), outro = dia && magistrados().find(x => x[0] !== dia);
     const aviso = md && noPadrao ? `<p class="mag-dia small muted">Hoje (${DIAS_SEMANA[new Date().getDay()]}): processos ${dia === 'T' ? 'do' : 'da'} ${esc(md[2])}. Ligue ${esc(outro[1])} para ver todos.</p>` : '';
     return `<div class="prod-chips"><div class="prod-chips-bloco"><span class="prod-chips-rot" id="${idRot}">Magistrado(a)</span><div class="prod-chips-lista" role="group" aria-labelledby="${idRot}">${botoes}</div>${aviso}</div>${noPadrao ? '' : `<button class="btn discreto" type="button" data-acao="${pre}mag-padrao">Restaurar padrão</button>`}</div>`;
   }
@@ -1912,7 +1916,7 @@
     st.sb.auth.onAuthStateChange((evento) => {
       if (evento === 'SIGNED_OUT' && st.estado === 'ok') setTimeout(() => { reiniciarEstado(); st.estado = 'login'; render(); }, 0);
     });
-    Object.assign(window.PAINEL, { tem2V, eh11, nomeVara, trocarVara, areaInicial, render, abrirAvisosEntrada, dadosForaDasFilas, COM_FILA, irParaArea, areasPermitidas, toast, esc, ms, iso, dataBR, dataHoraBR, falha, todas, carregar, carregarParte, lerVersoes, ocupado, carregarPJE1, atualizar, baixarPlanilha, textoMagistrados, BALAO_PLANILHA, pessoas, nomes, nomeDe, tipoDe, opcoesPessoas, opcoesTipo, filaDe, linhasFila, ehMinha, colegas, guardar, ler, htmlGestorFila, ehEspecial, PERFIS_METAS, PERFIS_PRODUTIVIDADE, podeVerProd, PERFIS_EMAILS, PERFIS_PARADOS, PERFIS_INSPECAO, prazosRetorno, anotadosDe, marcasVigentesTodas, numeroHTML, MAGISTRADOS, magDoCargo, magPadrao, magOffDe, noPadraoMag, magPassa, alternarMag, letraMagHTML, faixaMagHTML });
+    Object.assign(window.PAINEL, { tem2V, eh11, nomeVara, trocarVara, areaInicial, render, abrirAvisosEntrada, dadosForaDasFilas, COM_FILA, irParaArea, areasPermitidas, toast, esc, ms, iso, dataBR, dataHoraBR, falha, todas, carregar, carregarParte, lerVersoes, ocupado, carregarPJE1, atualizar, baixarPlanilha, textoMagistrados, nomeMag, BALAO_PLANILHA, pessoas, nomes, nomeDe, tipoDe, opcoesPessoas, opcoesTipo, filaDe, linhasFila, ehMinha, colegas, guardar, ler, htmlGestorFila, ehEspecial, PERFIS_METAS, PERFIS_PRODUTIVIDADE, podeVerProd, PERFIS_EMAILS, PERFIS_PARADOS, PERFIS_INSPECAO, prazosRetorno, anotadosDe, marcasVigentesTodas, numeroHTML, MAGISTRADOS, magDoCargo, magPadrao, magOffDe, noPadraoMag, magPassa, alternarMag, letraMagHTML, faixaMagHTML });
     iniciarSessao();
   }
   iniciar();

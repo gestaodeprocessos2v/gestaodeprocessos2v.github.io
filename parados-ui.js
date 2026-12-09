@@ -64,7 +64,7 @@
   const situacaoTexto = l => [l.tipo === 'urgente' && 'Urgente', l.tipo === 'prioritaria' && 'Prioritária', l.sg && 'Sigiloso', l.concluido && 'Concluído pelo(a) servidor(a)'].filter(Boolean).join('; ');
   function baixarPlanilha() {
     const f = st.fParados, ls = listaAtual, lista = dataLista();
-    const linhas = ls.map(l => [l.n, ({ T: 'Titular', S: 'Substituta' })[l.mag] || '', situacaoTexto(l), l.c || '', l.t || '', rotuloSetor(l.s), l.ch, l.dias, ...(eh11() ? [] : [l.resp ? nomeDe(l.resp) : ''])]);
+    const linhas = ls.map(l => [l.n, P.nomeMag(l.mag), situacaoTexto(l), l.c || '', l.t || '', rotuloSetor(l.s), l.ch, l.dias, ...(eh11() ? [] : [l.resp ? nomeDe(l.resp) : ''])]);
     // Só os filtros escolhidos (padrão do painel); o limite de dias, ou "Mostrar todos", sempre aparece, porque define a lista.
     P.baixarPlanilha({
       arquivo: 'processos-parados-' + (eh11() ? '11a-vara-' : '') + (rotuloSetor(f.setor) || 'todos'), titulo: 'Processos Parados', aba: f.todos ? 'Todos' : 'Parados', colunas: eh11() ? COLUNAS_XLSX.slice(0, -1) : COLUNAS_XLSX, linhas,

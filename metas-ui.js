@@ -230,7 +230,7 @@
   ];
   function baixarPendentes() {
     const f = st.fMetas, lista = P.magOffDe(f).length >= P.MAGISTRADOS.length ? [] : pendentesFiltrados();
-    const linhas = lista.map(it => [it.n, (P.MAGISTRADOS.find(x => x[0] === magDe(it)) || [])[1] || '', it.lista ? nomeLista(it) : 'Não localizado', it.lista ? it.lista.tarefa : '',
+    const linhas = lista.map(it => [it.n, P.nomeMag(magDe(it)), it.lista ? nomeLista(it) : 'Não localizado', it.lista ? it.lista.tarefa : '',
       it.lista && it.lista.chegada ? it.lista.chegada : null, it.i, M.formatarClasse(it.c), it.d ? Date.parse(it.d + 'T12:00:00') : null, (it.m || []).map(nomeCurto).join(', ')]);
     const serv = f.serv || '', rotServ = !serv ? '' : serv === SEM_LISTA ? 'Não localizados' : serv === OUTROS ? 'Outros setores da vara'
       : serv.startsWith('__s11:') ? setor11(serv.slice(6))
