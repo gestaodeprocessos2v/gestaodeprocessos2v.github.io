@@ -201,9 +201,12 @@
     const v = p => (f.medida === 'processos' ? p.processos : p.total);
     const ranking = ps.slice().sort((a, b) => v(b) - v(a) || a.pessoa.localeCompare(b.pessoa, 'pt-BR'));
     const max = Math.max(1, ...ranking.map(v));
+    // 11ª Vara: os estagiários são de grupos da Secretaria e da Assessoria; a barra deles usa a cor do filtro "Estagiários" (10/12/2026).
+    const estag11 = p => st.vara === '11V' && ehEstagiario(p.perfil);
+    const corBarra = p => (estag11(p) ? cor(gs, p.perfil) : cor(gs, p.grupo || '—'));
     const barras = ranking.map(p => {
       const balao = [p.pessoa, `${rotPerfil(p.perfil || '—')} · ${p.grupo || '—'}`, `Documentos: ${nBR(p[X.ATIV_DOC])}`, `Retificações: ${nBR(p[X.ATIV_RETIF])}`, `Tarefas: ${nBR(p[X.ATIV_TAREFA])}`, `Atividades: ${nBR(p.total)}`, `Processos: ${nBR(p.processos)}`, `Dias com atividade: ${nBR(p.diasAtivos)}`].join('\n');
-      return `<div class="prod-rank-lin" tabindex="0" role="note" data-balao="${esc(balao)}" aria-label="${esc(balao.replace(/\n/g, '. '))}"><span class="prod-nome">${esc(p.pessoa)}<small>${esc(p.grupo || '—')}</small></span><span class="prod-barra"><i style="width:${(v(p) / max) * 100}%;background:${cor(gs, p.grupo || '—')}"></i></span><b class="mono">${nBR(v(p))}</b></div>`;
+      return `<div class="prod-rank-lin" tabindex="0" role="note" data-balao="${esc(balao)}" aria-label="${esc(balao.replace(/\n/g, '. '))}"><span class="prod-nome">${esc(p.pessoa)}<small>${esc(p.grupo || '—')}</small></span><span class="prod-barra"><i style="width:${(v(p) / max) * 100}%;background:${corBarra(p)}"></i></span><b class="mono">${nBR(v(p))}</b></div>`;
     }).join('');
     const tot = ps.reduce((a, p) => { for (const c of ATIV.concat(['total', 'processos'])) a[c] = (a[c] || 0) + p[c]; return a; }, {});
     const th = (c, r, extra = '', cls = '') => `<th class="${(c === 'pessoa' ? '' : 'n ') + cls}" ${extra} aria-sort="${f.ordem === c ? (f.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="prod-th" data-pacao="ordem" data-campo="${esc(c)}">${r}${f.ordem === c ? (f.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
@@ -213,7 +216,7 @@
     const rodape = `<tr class="prod-total"><td>Total (${ps.length} ${ps.length === 1 ? 'pessoa' : 'pessoas'})</td><td class="n">${nBR(tot[X.ATIV_DOC])}</td><td class="n">${nBR(tot[X.ATIV_RETIF])}</td><td class="n">${nBR(tot[X.ATIV_TAREFA])}</td><td></td><td class="n prod-par-a">${nBR(tot.total)}</td><td class="prod-par-a"></td><td class="n prod-par-p prod-ini">${nBR(tot.processos)}</td><td class="prod-par-p"></td></tr>`;
     return `<section class="painel largo"><h3>Ranking de ${f.medida === 'processos' ? 'processos' : 'atividades'} por pessoa</h3>
         <div class="prod-rank">${barras || '<p class="muted">Nenhuma pessoa com esse filtro.</p>'}</div>
-        <div class="prod-legenda">${gs.filter(g => filtroEfetivo(s).grupos.includes(g)).map(g => `<span class="prod-leg"><i style="background:${cor(gs, g)}"></i>${esc(g)}</span>`).join('')}</div></section>
+        <div class="prod-legenda">${gs.filter(g => filtroEfetivo(s).grupos.includes(g)).map(g => `<span class="prod-leg"><i style="background:${cor(gs, g)}"></i>${esc(g)}</span>`).join('')}${ranking.some(estag11) ? `<span class="prod-leg"><i style="background:${cor(gs, 'Estagiários')}"></i>Estagiários</span>` : ''}</div></section>
       <section class="painel largo"><h3>Detalhe por pessoa</h3>
         <div class="tabela-wrap"><table class="prod-tabela"><thead>${cab}</thead><tbody>${corpo || '<tr><td colspan="9" class="muted">Nenhuma pessoa com esse filtro.</td></tr>'}${ps.length ? rodape : ''}</tbody></table></div>
         <p class="small muted">Processos: soma, por pessoa, dos processos distintos de cada dia (o mesmo processo em dias diferentes conta mais de uma vez). Médias: total dividido pelos dias ativos (dias com ao menos uma atividade).</p></section>`;
