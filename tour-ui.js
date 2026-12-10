@@ -242,6 +242,14 @@
   const temConteudo = area => passosDaArea(area).some(p => !p.extra && elementos(p).length > 0);
   // Outra janela aberta (quadro, dica, minuta, confirmação…): o passeio não abre por cima.
   const janelaAberta = () => !!st.modal || !!st.menuAreas || !!document.querySelector('.modal-fundo');
+  // Área com mais de um painel (abas na barra verde): um passo avisa, com os nomes que a pessoa vê. A Fila tem o passo "Abas" no roteiro.
+  function passoAbas(area) {
+    if (area === 'fila') return null;
+    const nomes = [...document.querySelectorAll('#abas .aba[data-aba]')].filter(visivel).map(b => `“${b.firstChild.textContent.trim()}”`);
+    if (nomes.length < 2) return null;
+    const lista = nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1];
+    return { area, alvos: ['#abas'], anel: true, tit: 'Mais de um painel', txt: `Este módulo tem ${nomes.length} painéis: ${lista}. Clique no nome para trocar.`, extra: true };
+  }
   function abrir(depois) {
     if (T.ativo) return;
     if (st.menuAreas) { st.menuAreas = false; P.render(); }
@@ -249,6 +257,8 @@
     T.passos = passosDaArea(area);
     if (!T.passos.some(p => !p.extra)) T.passos = [];
     if (!T.passos.length) { if (depois) depois(false); return; }
+    const abas = passoAbas(area);
+    if (abas) T.passos.splice(T.passos[0].so11 ? 1 : 0, 0, abas);   // logo no começo (para quem só tem a 11ª, depois do menu)
     if (area !== 'fila' && elementos(REVER).length) T.passos.push(REVER);
     T.origem = { abas: Object.fromEntries(Object.values(CHAVE_ABA).map(k => [k, st[k]])) };
     T.area = area; T.mostrou = false;
