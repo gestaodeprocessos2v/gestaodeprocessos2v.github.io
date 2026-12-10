@@ -260,7 +260,7 @@
       const abas = abasDisponiveis();
       const salva = ler('fila.aba.' + st.email);
       st.aba = abas.includes(salva) ? salva : abas[0];
-      // o Gestor abre no Painel do Gestor (na última subseção usada); os demais, na Fila de Trabalho
+      // o Gestor abre no Painel do Gestor (na última subseção usada); os demais, conforme areaInicial()
       st.area = areaInicial(); st.menuAreas = false;
       const salvaG = ler('fila.abaGestor.' + st.email);
       st.abaGestor = ABAS_AREA.gestor.includes(salvaG) ? salvaG : 'ginicio';
@@ -374,8 +374,8 @@
     return a;
   }
   // Áreas que a pessoa pode abrir: o menu e, para o gestor, Rotinas com IA (rotinas-ui.js), que só abre pelo botão do topo do Painel do Gestor.
-  // Onde a pessoa entra: Gestor no Painel do Gestor; quem tem a 2ª na Fila; quem só tem a 11ª na primeira área do menu (Metas CNJ).
-  const areaInicial = () => st.perfil === 'gestor' ? 'gestor' : tem2V() ? 'fila' : (areasDisponiveis()[0] || 'ajuda');
+  // Onde a pessoa entra: Gestor no Painel do Gestor; Magistrado(a) nas Metas CNJ; quem tem a 2ª na Fila; quem só tem a 11ª na primeira área do menu (Metas CNJ).
+  const areaInicial = () => st.perfil === 'gestor' ? 'gestor' : st.perfil === 'magistrado' ? 'metas' : tem2V() ? 'fila' : (areasDisponiveis()[0] || 'ajuda');
   const areasPermitidas = () => st.perfil === 'gestor' ? areasDisponiveis().concat('rotinas') : areasDisponiveis();
   // Abas de cada área que não é a Fila (a Fila usa abasDisponiveis(), que depende do perfil).
   const ABAS_AREA = { gestor: ['ginicio', 'gextracao', 'gconfig'], metas: ['visao', 'pendentes'], produtividade: ['resumo', 'pessoas'], get emails() { return window.PAINEL.abasEmails ? window.PAINEL.abasEmails() : ['emsub']; }, parados: [], inspecao: ['inslista', 'insvisao'], rotinas: [], ajuda: [] };
