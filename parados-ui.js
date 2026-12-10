@@ -40,8 +40,7 @@
   // Se um nome de fora repetir o de um setor do painel (ex.: tarefa de Secretaria sem a etiqueta exigida), ganha "(fora das filas)".
   const NOMES_PAINEL = new Set(SETORES.map(s => R.normTexto(s[1])));
   let rotExtras = new Map();
-  const NOME_S11 = Object.assign(Object.fromEntries(R.SETORES_11), { [R.SEM_CADASTRO_11]: 'Sem cadastro' });
-  const rotuloSetor = s => (eh11() ? NOME_S11[s] : NOME_SETOR[s]) || rotExtras.get(s) || '';
+  const rotuloSetor = s => (eh11() ? (s ? R.nomeSetor11(s) : '') : NOME_SETOR[s] || rotExtras.get(s) || '');
   function nomearExtras(base) {
     rotExtras = new Map();
     for (const l of base) if (l.rotSetor && !rotExtras.has(l.s)) rotExtras.set(l.s, NOMES_PAINEL.has(R.normTexto(l.rotSetor)) ? l.rotSetor + ' (fora das filas)' : l.rotSetor);
@@ -180,11 +179,12 @@
     const faixa = faixaMagHTML(f, letra => processos(base.filter(l => l.mag === letra && passa(l, 'mag'))), 'par-', 'rot-mag-parados');
     const nSetor = contarPor(base.filter(l => passa(l, 'setor') && naLista(l)), 's');
     const nServ = contarPor(base.filter(l => passa(l, 'servidor') && naLista(l)), 'resp');
-    // Setores: os seis do painel, divisória e os setores das tarefas fora das filas.
-    const setoresTela = so11 ? [...R.SETORES_11, [R.SEM_CADASTRO_11, 'Sem cadastro']] : SETORES;
+    // Setores: os seis do painel (na 11ª, os 4 principais), divisória e os demais setores.
+    const setoresTela = so11 ? R.SETORES_11 : SETORES;
     const opSetores = setoresTela.filter(([x]) => nSetor.get(x) || x === f.setor).map(([x, rot]) => opcaoHTML(x, rot, nSetor.get(x) || 0, f.setor)).join('');
     const idsExtra = new Set([...nSetor.keys()].filter(x => rotExtras.has(x))); if (f.setor && !so11 && !NOME_SETOR[f.setor]) idsExtra.add(f.setor);
-    const opExtras = [...idsExtra].sort(ordemExtra).map(x => opcaoHTML(x, rotuloSetor(x) || x.slice(2), nSetor.get(x) || 0, f.setor)).join('');
+    const extras = so11 ? R.setoresExtras11([...nSetor.keys(), f.setor].filter(Boolean)) : [...idsExtra].sort(ordemExtra);
+    const opExtras = extras.map(x => opcaoHTML(x, rotuloSetor(x) || x.slice(2), nSetor.get(x) || 0, f.setor)).join('');
     const idsServ = new Set([...nServ.keys()].filter(Boolean)); if (f.servidor) idsServ.add(f.servidor);
     const opServ = [...idsServ].sort((a, b) => nomeDe(a).localeCompare(nomeDe(b), 'pt-BR')).map(id => opcaoHTML(id, nomeDe(id), nServ.get(id) || 0, f.servidor)).join('');
     const nomeSetor = rotuloSetor(f.setor);
@@ -199,7 +199,7 @@
         <div class="tile"><span>% parado</span><b>${nProc ? (nPar / nProc * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '0,0'}%</b></div>
         <div class="tile"><span>Maior tempo (dias)</span><b>${nBR(maior)}</b></div>
       </div>
-      <p class="atualizacao">Lista do PJe: ${ultimaLista ? dataHoraBR(ultimaLista) : 'ainda não enviada'} · ${so11 ? 'Setor pela tarefa, conforme o cadastro do Gestor (tarefas marcadas como “Ignorar” não entram)' : 'Inclui as tarefas fora das filas (menos as desmarcadas em “Nos Parados” na tabela de tarefas)'} · Dias contados desde a chegada na tarefa · Clique no número para copiar.</p>
+      <p class="atualizacao">Lista do PJe: ${ultimaLista ? dataHoraBR(ultimaLista) : 'ainda não enviada'} · ${so11 ? 'Setor pela tarefa, conforme o cadastro do Gestor' : 'Inclui as tarefas fora das filas (menos as desmarcadas em “Nos Parados” na tabela de tarefas)'} · Dias contados desde a chegada na tarefa · Clique no número para copiar.</p>
       ${ext.erro ? '<div class="aviso">Não consegui ler agora os processos das tarefas fora das filas; a tela mostra só os das filas.</div>' : ''}
       ${faixa}
       <div class="filtros par-filtros">

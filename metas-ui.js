@@ -15,8 +15,7 @@
   const rotuloSit = { ok: 'Cumprida', atencao: 'Em andamento', baixo: 'Abaixo', sem: 'Sem dados' };
   // 11ª Vara: sem filas de servidor; o cruzamento usa a lista da 11ª (vara_lista), com o setor de cada tarefa.
   const eh11 = () => st.vara === '11V';
-  const NOME_S11 = Object.fromEntries(P.R.SETORES_11);
-  const setor11 = st_ => NOME_S11[st_] || 'Sem cadastro';
+  const setor11 = st_ => P.R.nomeSetor11(st_);
   const serventia = () => P.VARAS[st.vara].serventia;
 
   // Valor que representa a meta: o da vara toda (1º Grau + JEF); sem ele, o da única instância que tem dados.
@@ -194,11 +193,12 @@
       .map(x => `<option value="${x.m.id}"${f.meta === x.m.id ? ' selected' : ''}>${esc(x.m.nome)} (${x.n.toLocaleString('pt-BR')})</option>`).join('');
     const opInst = M.INSTANCIAS.map(i => `<option value="${esc(i)}"${f.inst === i ? ' selected' : ''}>${esc(i)}</option>`).join('');
     // servidores, linha divisória, filtros por setor, linha divisória, e por fim "Outros setores da vara" e "Não localizados"
-    // 11ª Vara: os 4 setores (contados com os outros filtros), divisória e os não localizados.
+    // 11ª Vara: os 4 setores (contados com os outros filtros), divisória, demais setores, divisória e os não localizados.
     const base11 = eh11() ? pendentesFiltrados(false, false, true) : [];
-    const opServ = eh11() ? [`<option value="">Todos os setores</option>`,
-      ...[...P.R.SETORES_11, ['', 'Sem cadastro']].map(([id, rot]) => ({ v: '__s11:' + id, rot, n: base11.filter(it => it.lista && (it.lista.st || '') === id).length }))
-        .filter(x => x.n || f.serv === x.v).map(x => `<option value="${x.v}"${f.serv === x.v ? ' selected' : ''}>${esc(x.rot)} (${x.n.toLocaleString('pt-BR')})</option>`),
+    const op11 = ids => ids.map(id => ({ v: '__s11:' + id, rot: setor11(id), n: base11.filter(it => it.lista && (it.lista.st || '') === id).length }))
+      .filter(x => x.n || f.serv === x.v).map(x => `<option value="${esc(x.v)}"${f.serv === x.v ? ' selected' : ''}>${esc(x.rot)} (${x.n.toLocaleString('pt-BR')})</option>`).join('');
+    const extras11 = eh11() ? op11(P.R.setoresExtras11([...base11.filter(it => it.lista).map(it => it.lista.st || ''), ...(String(f.serv || '').startsWith('__s11:') ? [f.serv.slice(6)] : [])])) : '';
+    const opServ = eh11() ? [`<option value="">Todos os setores</option>`, op11(P.R.SETORES_11.map(x => x[0])), extras11 ? '<hr>' + extras11 : '',
       '<hr>', `<option value="${SEM_LISTA}"${f.serv === SEM_LISTA ? ' selected' : ''}>Não localizados</option>`].join('') : [`<option value="">Todos os servidores</option>`, ...servidores().map(id => `<option value="${esc(id)}"${f.serv === id ? ' selected' : ''}>${esc(P.nomeDe(id))}</option>`), '<hr>',
       ...FILTROS_SETOR.map(([v, rot]) => `<option value="${v}"${f.serv === v ? ' selected' : ''}>${esc(rot)}</option>`), '<hr>', `<option value="${OUTROS}"${f.serv === OUTROS ? ' selected' : ''}>Outros setores da vara</option>`, `<option value="${SEM_LISTA}"${f.serv === SEM_LISTA ? ' selected' : ''}>Não localizados</option>`].join('');
     const todos = cruzar(st.metas.pend || []), semLista = todos.filter(it => !it.lista), nOutros = todos.filter(it => it.lista && it.lista.outro).length;

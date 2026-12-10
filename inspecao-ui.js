@@ -83,8 +83,7 @@
 
   // ---------- junção com o painel: tarefa atual, setor, chegada e magistrado(a) ----------
   let rotExtras = new Map();
-  const NOME_S11 = Object.assign(Object.fromEntries(R.SETORES_11), { [R.SEM_CADASTRO_11]: 'Sem cadastro' });
-  const rotuloSetor = s => (eh11() ? NOME_S11[s] : NOME_SETOR[s]) || rotExtras.get(s) || '';
+  const rotuloSetor = s => (eh11() ? (s ? R.nomeSetor11(s) : '') : NOME_SETOR[s] || rotExtras.get(s) || '');
   function nomearExtras(base) {
     rotExtras = new Map();
     for (const l of base) if (l.rotSetor && !rotExtras.has(l.s)) rotExtras.set(l.s, NOMES_PAINEL.has(R.normTexto(l.rotSetor)) ? l.rotSetor + ' (fora das filas)' : l.rotSetor);
@@ -202,9 +201,9 @@
     const opLista = I.LISTAS.map(([x, rot]) => ({ x, rot, n: cont(r => r.listas.includes(x), 'lista') })).filter(o => o.n || o.x === f.lista).map(o => opcaoHTML(o.x, o.rot, o.n, f.lista)).join('');
     const opPrio = [1, 2, 3, 4, 5].map(n => ({ n, n2: cont(r => r.a.n === n, 'prio') })).filter(o => o.n2 || String(o.n) === String(f.prio)).map(o => opcaoHTML(o.n, `${o.n} - ${I.ROTULO_PRIORIDADE[o.n]}`, o.n2, f.prio)).join('');
     const contaSetor = new Map(); for (const r of todas) if (passa(r, 'setor')) { const s = contaSetor.get(r.setorKey) || { n: 0, rot: r.setor }; s.n++; contaSetor.set(r.setorKey, s); }
-    const opSetores = (eh11() ? [...R.SETORES_11, [R.SEM_CADASTRO_11, 'Sem cadastro']] : SETORES).filter(([x]) => contaSetor.get(x) || x === f.setor).map(([x, rot]) => opcaoHTML(x, rot, (contaSetor.get(x) || {}).n || 0, f.setor)).join('');
-    const fixos = eh11() ? R.SETORES_11.map(x => x[0]).concat(R.SEM_CADASTRO_11) : CHAVES_SETOR;
-    const extrasIds = [...contaSetor.keys()].filter(x => !fixos.includes(x) && x !== FORA).sort((a, b) => contaSetor.get(a).rot.localeCompare(contaSetor.get(b).rot, 'pt-BR'));
+    const opSetores = (eh11() ? R.SETORES_11 : SETORES).filter(([x]) => contaSetor.get(x) || x === f.setor).map(([x, rot]) => opcaoHTML(x, rot, (contaSetor.get(x) || {}).n || 0, f.setor)).join('');
+    const extrasIds = eh11() ? R.setoresExtras11([...contaSetor.keys(), f.setor].filter(x => x && x !== FORA))
+      : [...contaSetor.keys()].filter(x => !CHAVES_SETOR.includes(x) && x !== FORA).sort((a, b) => contaSetor.get(a).rot.localeCompare(contaSetor.get(b).rot, 'pt-BR'));
     if (f.setor && !eh11() && !CHAVES_SETOR.includes(f.setor) && f.setor !== FORA && !extrasIds.includes(f.setor)) extrasIds.push(f.setor);
     const opExtras = extrasIds.map(x => opcaoHTML(x, (contaSetor.get(x) || {}).rot || rotuloSetor(x) || x.slice(2), (contaSetor.get(x) || {}).n || 0, f.setor)).join('')
       + (contaSetor.get(FORA) || f.setor === FORA ? opcaoHTML(FORA, ROT_FORA, (contaSetor.get(FORA) || {}).n || 0, f.setor) : '');

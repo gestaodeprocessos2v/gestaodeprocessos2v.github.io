@@ -1181,16 +1181,30 @@
 
   // ---------- 11ª Vara (dezembro de 2026) ----------
   // Lista do PJe+R da 11ª: sem filas nem atribuição a servidores. Cada tarefa cai num dos 4 setores pelo cadastro
-  // "Tarefas do PJe: 11ª Vara" (config tarefas_11v: [{ tarefa, painel: id do setor ou '' para Ignorar }]).
+  // "Tarefas do PJe: 11ª Vara" (config tarefas_11v: [{ tarefa, painel: id de um dos 4 setores principais, nome de outro setor
+  // ou '' sem setor }]). Os demais setores aparecem nas telas depois de uma divisória.
   const SETORES_11 = [['sjef', 'Secretaria JEF'], ['scomum', 'Secretaria Comum'], ['ajef', 'Assessoria JEF'], ['acomum', 'Assessoria Comum']];
   const SEM_CADASTRO_11 = '__semcad';
+  const OUTROS_SETORES_11 = ['Arquivo', 'Contadoria', 'Controle de prazo', 'Direção de Secretaria', 'Magistrado(a)', 'PREVJUD', 'Sobrestamento', 'TRF', 'Turma Recursal'];
+  const SEM_SETOR_11 = 'Sem setor responsável';
+  // Nome do setor na tela: s = id principal, nome de outro setor, '' ou SEM_CADASTRO_11 (tarefa fora da tabela).
+  function nomeSetor11(s) {
+    if (!s || s === SEM_CADASTRO_11) return 'Sem cadastro';
+    const p = SETORES_11.find(x => x[0] === s);
+    return p ? p[1] : s;
+  }
+  // Das chaves presentes, as que vêm depois da divisória: demais setores em ordem alfabética, "Sem setor responsável" e "Sem cadastro" no fim.
+  function setoresExtras11(chaves) {
+    const principais = new Set(SETORES_11.map(x => x[0]));
+    const peso = s => (!s || s === SEM_CADASTRO_11 ? 2 : s === SEM_SETOR_11 ? 1 : 0);
+    return [...new Set(chaves || [])].filter(s => !principais.has(s)).sort((a, b) => peso(a) - peso(b) || nomeSetor11(a).localeCompare(nomeSetor11(b), 'pt-BR'));
+  }
   // itens: um por processo (chegada mais antiga), para as Metas CNJ e a Inspeção: { n, t, ch, m, st }.
   // parados: um por processo e tarefa, para os Processos Parados: { n, c, t, ch, sg, m, st }. st = setor ('' sem cadastro).
-  // Tarefa cadastrada como "Ignorar": o processo entra só em itens (as Metas acham a tarefa), não nos Parados.
   function prepararLista11(itens, tabela) {
-    const mapa = mapaTarefas(tabela), ids = new Set(SETORES_11.map(s => s[0]));
+    const mapa = mapaTarefas(tabela), validos = new Set([...SETORES_11.map(s => s[0]), ...OUTROS_SETORES_11]);
     const porProc = new Map(), parados = new Map(), porSetor = {};
-    const semCad = new Map(), numsSemCad = new Set(), numsIgnorados = new Set();
+    const semCad = new Map(), numsSemCad = new Set(), numsSemSetor = new Set();
     for (const it of itens || []) {
       if (!it || !it.n) continue;
       const linha = mapa.get(normTexto(it.t));
@@ -1199,14 +1213,13 @@
       if (!linha) {
         const k = normTexto(it.t), nome = String(it.t == null ? '' : it.t).trim() || '(sem tarefa)';
         (semCad.get(k) || semCad.set(k, { t: nome, nums: new Set() }).get(k)).nums.add(dig); numsSemCad.add(dig);
-      } else if (ids.has(linha.painel)) st = linha.painel;
-      else numsIgnorados.add(dig);
+      } else if (validos.has(linha.painel)) st = linha.painel;
+      else { st = SEM_SETOR_11; numsSemSetor.add(dig); }
       const ja = porProc.get(dig);
       if (!ja || (it.ch != null && (ja.ch == null || it.ch < ja.ch))) {
         const o = { n: it.n }; if (it.t) o.t = it.t; if (it.ch != null) o.ch = it.ch; if (m) o.m = m; if (st) o.st = st;
         porProc.set(dig, o);
       } else if (m && !ja.m) ja.m = m;
-      if (linha && !st) continue;   // Ignorar: fora dos Parados
       const k = dig + '|' + normTexto(it.t);
       if (parados.has(k)) continue;
       const p = { n: it.n, st };
@@ -1220,7 +1233,7 @@
       itens: [...porProc.values()], parados: [...parados.values()],
       porSetor: Object.fromEntries(Object.entries(porSetor).map(([k, v]) => [k, v.size])),
       semCadastro: [...semCad.values()].map(g => ({ t: g.t, n: g.nums.size })).sort((a, b) => b.n - a.n || a.t.localeCompare(b.t, 'pt-BR')),
-      semCadastroProcessos: numsSemCad.size, ignorados: numsIgnorados.size, processos: porProc.size,
+      semCadastroProcessos: numsSemCad.size, semSetor: numsSemSetor.size, processos: porProc.size,
     };
   }
   // Processos Parados da 11ª: uma linha por processo e tarefa, no formato de linhasPorSetor (sem servidor, sem conclusão).
@@ -1242,7 +1255,7 @@
   }
 
   root.Regras = {
-    SETORES_11, SEM_CADASTRO_11, prepararLista11, linhasDaVara, fracaoDaOutraVara,
+    SETORES_11, SEM_CADASTRO_11, OUTROS_SETORES_11, SEM_SETOR_11, nomeSetor11, setoresExtras11, prepararLista11, linhasDaVara, fracaoDaOutraVara,
     fundirMarcas,
     lerCsv, lerLinhasCsv, lerData, digito, formatarCNJ, setorPainelDe, temEtiqueta, casaPadrao, mapaTarefas, tipoTarefa, tipoItem, prioridadeDaEtiqueta, regrasDoSetor, causasDeEtiqueta, causasDeClasse, resolverClasse, reconverterClasse, etiquetasQueCasam, criteriosItem, magistradoDeCargo,
     atribuir, setorPorExcecao, causaExcecao, pessoasDoSetor, excecaoSemSetor,
