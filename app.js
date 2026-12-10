@@ -445,12 +445,13 @@
     if (!st.etPriAlteradas) st.rascEtPri = JSON.parse(JSON.stringify(st.etiquetasPrioridade));
     aplicarClasses();
     st.mapaTarefas = R.mapaTarefas(st.tarefas);
-    // Tarefas do PJe da 11ª Vara (só setor ou Ignorar): usadas no envio da lista da 11ª (Painel do Gestor).
+    // Tarefas do PJe da 11ª Vara (só o setor): usadas no envio da lista da 11ª (Painel do Gestor).
     st.tarefas11 = porChave.tarefas_11v ? (porChave.tarefas_11v.valor.itens || []) : [];
     st.tarefas11Em = porChave.tarefas_11v ? ms(porChave.tarefas_11v.atualizado_em) : null;
     if (!st.tarefas11Alteradas) st.rascTarefas11 = JSON.parse(JSON.stringify(st.tarefas11));
     if (!st.tarefasAlteradas) st.rascTarefas = JSON.parse(JSON.stringify(st.tarefas));
     st.resumo = porChave.resumo ? porChave.resumo.valor : null;
+    st.resumo11 = porChave.resumo_11v ? porChave.resumo_11v.valor : null;   // tarefas sem cadastro do último envio da 11ª
     // Prazos da "Situação dos dados" (Gestão), escolhidos pelo Gestor; sem escolha vale o padrão de gestao.js.
     st.prazosDados = porChave.prazos_dados && porChave.prazos_dados.valor ? porChave.prazos_dados.valor : {};
     // Recado do Gestor no quadro de avisos (vazio = o quadro não mostra recado).

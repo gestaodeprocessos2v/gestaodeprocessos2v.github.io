@@ -59,13 +59,16 @@
       const semCad = sc.length ? `<div class="aviso novo"><b>${sc.length} ${sc.length === 1 ? 'tarefa sem cadastro' : 'tarefas sem cadastro'}</b> na tabela da 11ª, com ${nBR(r.semCadastroProcessos)} ${r.semCadastroProcessos === 1 ? 'processo' : 'processos'}. Esses processos entram nos Parados como “Sem cadastro” até a tarefa ganhar um setor.
         <div class="tabela-wrap"><table><thead><tr><th>Tarefa</th><th>Processos</th><th></th></tr></thead><tbody>${sc.slice(0, 15).map(x => `<tr><td>${esc(x.t)}</td><td class="n">${x.n}</td><td>${x.t === SEM_TAREFA ? '' : `<button class="btn discreto" type="button" data-acao="v11-cadastrar" data-t="${esc(x.t)}">Cadastrar</button>`}</td></tr>`).join('')}${sc.length > 15 ? `<tr><td colspan="3" class="muted small">… e mais ${sc.length - 15}.</td></tr>` : ''}</tbody></table></div>
         <div class="linha-botoes"><button class="btn" type="button" data-acao="v11-cadastrar-todas">Cadastrar todas</button></div></div>` : '';
+      const confirmar = imp.confirmando && sc.length, nSc = r.semCadastroProcessos;
       previa = `<div class="previa">
         <div><b>${nBR(imp.lidos)} linhas lidas</b> em “${esc(imp.arquivo)}”: <b class="mono">${nBR(r.processos)}</b> processos.</div>
         <div class="small">Por setor: ${setores || '—'}</div>
         <div class="small muted">${r.semSetor ? `${nBR(r.semSetor)} em tarefas cadastradas sem setor. ` : ''}${imp.semData ? `${nBR(imp.semData)} sem data de chegada.` : ''}</div>
         ${semCad}
+        ${confirmar ? `<div class="aviso erro"><b>${sc.length} ${sc.length === 1 ? 'tarefa e' : 'tarefas e'} ${nBR(nSc)} ${nSc === 1 ? 'processo continuam' : 'processos continuam'} sem cadastro</b> e ficarão como “Sem cadastro”. Gravar mesmo assim?</div>` : ''}
         <div class="linha-botoes">
-          <button class="btn primario" type="button" data-acao="v11-gravar" ${st.gravando || !r.processos ? 'disabled' : ''}>${st.gravando ? 'Gravando…' : 'Gravar e substituir a lista da 11ª'}</button>
+          <button class="btn ${confirmar ? 'perigo' : 'primario'}" type="button" data-acao="v11-gravar" ${st.gravando || !r.processos ? 'disabled' : ''}>${st.gravando ? 'Gravando…' : confirmar ? 'Gravar mesmo assim' : 'Gravar e substituir a lista da 11ª'}</button>
+          ${confirmar ? '<button class="btn" type="button" data-acao="voltar-importacao">Voltar</button>' : ''}
           <button class="btn" type="button" data-acao="cancelar-importacao">Cancelar</button>
         </div>
       </div>`;
@@ -87,6 +90,9 @@
       const r = imp.resultado;
       const { error } = await st.sb.from('vara_lista').upsert({ vara: '11V', itens: r.itens, parados: r.parados, importado_em: iso(Date.now()), atualizado_por: st.email }, { onConflict: 'vara' });
       if (error) throw error;
+      // Lembrete em "Tarefas do PJe · 11ª Vara": o que ficou sem cadastro neste envio. A falha aqui não desfaz a lista gravada.
+      const res = await st.sb.from('config').upsert({ chave: 'resumo_11v', valor: { semCadastro: (r.semCadastro || []).slice(0, 50), semCadastroEm: Date.now() }, atualizado_em: iso(Date.now()), atualizado_por: st.email }, { onConflict: 'chave' });
+      if (res.error) console.warn('Não consegui guardar o lembrete das tarefas sem cadastro da 11ª.', res.error);
       st.importacao = null;
       if (P.varaListaMudou) P.varaListaMudou();
       toast(`Lista da 11ª Vara gravada: ${nBR(r.processos)} processos.`);
@@ -120,8 +126,12 @@
     const contFiltro = id => lista.filter(t => (id === '-' ? !valido(t.painel) : t.painel === id)).length;
     const opFiltro = ids => ids.filter(([id]) => contFiltro(id) || ft.setor === id).map(([id, n]) => `<option value="${esc(id)}"${ft.setor === id ? ' selected' : ''}>${esc(n)} (${contFiltro(id)})</option>`).join('');
     const filtroExtras = opFiltro([...TODOS_11.slice(SETORES_11.length), ['-', 'Sem setor']]);
+    // Lembrete: tarefas do último envio da lista que ainda não estão na tabela (o rascunho conta). Some sozinho quando forem cadastradas.
+    const pend = pendentesDoEnvio();
+    const lembrete = pend.length ? `<div class="aviso novo"><b>${pend.length} ${pend.length === 1 ? 'tarefa do último envio ainda sem cadastro' : 'tarefas do último envio ainda sem cadastro'}</b>${st.resumo11.semCadastroEm ? ` (${dataHoraBR(st.resumo11.semCadastroEm)})` : ''}: os processos delas aparecem como “Sem cadastro”. ${pend.slice(0, 8).map(x => `${esc(x.t)} (${nBR(x.n)}) <button class="btn discreto" type="button" data-acao="v11-lembrete" data-t="${esc(x.t)}">Cadastrar</button>`).join(' · ')}${pend.length > 8 ? ` … e mais ${pend.length - 8}.` : ''} <button class="btn" type="button" data-acao="v11-lembrete-todas">Cadastrar todas</button></div>` : '';
     return `<section class="painel largo" id="painel-tarefas-11">
       <h2>Tarefas do PJe · 11ª Vara Federal</h2>
+      ${lembrete}
       <p>${lista.length} tarefas, ${nSet} com setor${st.tarefas11Em ? ` · atualizada em ${dataHoraBR(st.tarefas11Em)}` : ''}. O setor escolhido decide onde o processo aparece nas Metas CNJ, nos Processos Parados e na Inspeção da 11ª. A mudança vale a partir do próximo envio da lista da 11ª.</p>
       <div class="filtros dentro">
         <input type="search" id="v11-busca" placeholder="Buscar tarefa" value="${esc(ft.busca)}" aria-label="Buscar na tabela de tarefas da 11ª">
@@ -139,6 +149,11 @@
       </div>
     </section>`;
   };
+
+  function pendentesDoEnvio() {
+    const ja = new Set([...(st.tarefas11 || []), ...rasc()].map(t => R.normTexto(t.tarefa)));
+    return ((st.resumo11 && st.resumo11.semCadastro) || []).filter(x => x.t !== SEM_TAREFA && !ja.has(R.normTexto(x.t)));
+  }
 
   function cadastrar(nomes) {
     const lista = rasc();
@@ -173,7 +188,13 @@
     const a = e.target.closest('[data-acao]'); if (!a || !a.dataset.acao.startsWith('v11-')) return;
     const acao = a.dataset.acao, lista = rasc();
     try {
-      if (acao === 'v11-gravar') await gravar11();
+      if (acao === 'v11-gravar') {
+        // Com tarefas sem cadastro no relatório, o primeiro clique só pede confirmação; o segundo grava.
+        const imp = st.importacao, sc = (imp && imp.resultado && imp.resultado.semCadastro) || [];
+        if (sc.length && !imp.confirmando) { imp.confirmando = true; render(); } else await gravar11();
+      }
+      else if (acao === 'v11-lembrete') cadastrar([a.dataset.t]);
+      else if (acao === 'v11-lembrete-todas') cadastrar(pendentesDoEnvio().map(x => x.t));
       else if (acao === 'v11-cadastrar') cadastrar([a.dataset.t]);
       else if (acao === 'v11-cadastrar-todas') cadastrar(((st.importacao && st.importacao.resultado && st.importacao.resultado.semCadastro) || []).map(x => x.t));
       else if (acao === 'v11-incluir') { lista.unshift({ tarefa: '', painel: '' }); ft.busca = ''; ft.setor = ''; marcarAlterada(); render(); const el = $('#v11-tarefa-0'); if (el) el.focus(); }
