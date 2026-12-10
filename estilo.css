@@ -408,8 +408,9 @@ body { margin: 0; }
 .btn.sair { background: var(--band-2); color: var(--band-ink); border-color: transparent; }
 .btn.sair:hover { border-color: var(--band-muted); background: var(--band-2); }
 /* "Como usar" (tour da área, tour-ui.js), na barra verde ao lado do nome */
-.btn.btn-tour { background: var(--band-2); color: var(--band-ink); border-color: transparent; }
-.btn.btn-tour:hover { border-color: var(--band-muted); background: var(--band-2); }
+.btn.btn-tour { display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--band-ink); border-color: var(--band-muted); }
+.btn.btn-tour:hover { background: var(--band-2); border-color: var(--band-ink); }
+.btn-tour-ic { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 17px; height: 17px; border-radius: 999px; border: 1px solid var(--band-ink); font-size: 11px; line-height: 1; }
 .btn.btn-tour[hidden] { display: none; }
 .btn-tour[data-balao]::after { bottom: auto; top: calc(100% + 6px); }
 @media (max-width: 560px) { .sou { flex-wrap: wrap; } }   /* no celular, os botões da barra quebram de linha em vez de cortar o Sair */
