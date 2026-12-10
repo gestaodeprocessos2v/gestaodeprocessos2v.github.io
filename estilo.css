@@ -407,6 +407,12 @@ body { margin: 0; }
 @media (max-width: 560px) { .aba.aba-ressalva { margin-left: 0; } }
 .btn.sair { background: var(--band-2); color: var(--band-ink); border-color: transparent; }
 .btn.sair:hover { border-color: var(--band-muted); background: var(--band-2); }
+/* "Como usar" (tour da área, tour-ui.js), na barra verde ao lado do nome */
+.btn.btn-tour { background: var(--band-2); color: var(--band-ink); border-color: transparent; }
+.btn.btn-tour:hover { border-color: var(--band-muted); background: var(--band-2); }
+.btn.btn-tour[hidden] { display: none; }
+.btn-tour[data-balao]::after { bottom: auto; top: calc(100% + 6px); }
+@media (max-width: 560px) { .sou { flex-wrap: wrap; } }   /* no celular, os botões da barra quebram de linha em vez de cortar o Sair */
 .vazio .btn { margin-top: 14px; }
 .vazio p { margin: 0 auto; max-width: 46rem; overflow-wrap: anywhere; }
 .vazio .btn + p, .vazio p + .btn { margin-top: 14px; }

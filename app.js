@@ -310,23 +310,23 @@
     } catch (e) { console.warn('Não consegui procurar o processo fora das filas.', e); return {}; }
   }
 
-  // Avisos ao entrar, um de cada vez: o tour "Como usar" na 1ª entrada (tour-ui.js), depois o quadro "Regras da fila"
-  // (quadro-ui.js) e, se nenhum dos dois abriu, a dica do dia (dicas-ui.js). Só roda uma vez por login.
+  // Avisos ao entrar, um de cada vez: o tour "Como usar" da área de entrada, se ainda não visto (tour-ui.js), depois o quadro
+  // "Regras da fila" (quadro-ui.js) e, se nenhum dos dois abriu, a dica do dia (dicas-ui.js). Só roda uma vez por login.
   function abrirAvisosEntrada() {
     const P = window.PAINEL;
     if (st.avisosEntrada || !P.iniciarTour || !P.abrirQuadro || !P.abrirDica) return;   // os três arquivos ainda não carregaram: dicas-ui.js chama de novo
     st.avisosEntrada = true;
-    if (!tem2V()) return;   // quem só tem a 11ª Vara não tem Fila: sem tour, quadro "Regras da fila" nem dica do dia
     P.iniciarTour(true, async abriuTour => {
+      if (!tem2V()) return;   // quem só tem a 11ª Vara não tem Fila: sem quadro "Regras da fila" nem dica do dia
       const abriuQuadro = await P.abrirQuadro(true);
       if (!abriuTour && !abriuQuadro) P.abrirDica(true);
     });
   }
 
-  // Atalhos "Regras da fila", "Como usar" e "Dica do dia", agrupados para quebrarem de linha juntos no celular.
+  // Atalhos "Regras da fila" e "Dica do dia", agrupados para quebrarem de linha juntos no celular.
   function atalhosFila() {
     const P = window.PAINEL;
-    const bs = [P.botaoQuadro, P.botaoTour, P.botaoDica].map(f => (f ? f() : '').trim()).filter(Boolean);
+    const bs = [P.botaoQuadro, P.botaoDica].map(f => (f ? f() : '').trim()).filter(Boolean);
     return bs.length ? ` <span class="atalhos">${bs.join('')}</span>` : '';
   }
 
@@ -382,8 +382,11 @@
   function irParaArea(area) {
     st.menuAreas = false;
     if (!areasPermitidas().includes(area)) area = areaInicial();
-    if (st.area !== area) { st.area = area; st.anotando = null; st.confirmaNota = null; st.devolvendo = null; st.modal = null; window.scrollTo({ top: 0 }); }
+    const mudouArea = st.area !== area;
+    if (mudouArea) { st.area = area; st.anotando = null; st.confirmaNota = null; st.devolvendo = null; st.modal = null; window.scrollTo({ top: 0 }); }
     render();
+    // 1ª visita à área: o passeio "Como usar" dela (tour-ui.js)
+    if (mudouArea && st.avisosEntrada && window.PAINEL.iniciarTour) window.PAINEL.iniciarTour(true);
   }
 
   // ---------- dados ----------
@@ -945,6 +948,7 @@
     const ok = st.estado === 'ok';
     const area = AREAS[ok ? st.area : 'fila'];
     $('#sou').hidden = !ok;
+    $('#btn-tour').hidden = !ok;
     document.title = ok ? area.pagina : 'Autenticação do usuário';
     $('#marca-nome').hidden = !ok; // título e subtítulo só aparecem depois de validado o acesso
     $('#marca-nome h1').textContent = area.titulo;

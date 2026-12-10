@@ -1,9 +1,10 @@
 /* Fila de Trabalho da Vara: tour guiado ("Como usar").
    A página escurece e um recorte destaca um ponto de cada vez, com um balão que explica. A sombra é um SVG com máscara
    (um retângulo preto na máscara para cada ponto destacado, por isso um passo pode destacar mais de um ponto).
-   Abre sozinho na primeira entrada (todos os perfis, menos o Gestor; nunca no "Ver a fila como…") e, ao terminar ou ao
-   pular, abre o quadro "Regras da fila". Depois, só pelo botão "Como usar", ao lado de "Regras da fila".
-   O que a pessoa já viu fica em preferencias.tour_visto (cada um só lê e grava a própria linha; RLS em sql/preferencias.sql).
+   Um passeio por área (desde 10/12/2026): abre sozinho na 1ª visita a cada uma (nunca para o Gestor nem no
+   "Ver a fila como…") e, depois, pelo botão "Como usar" da barra verde (#btn-tour). Na entrada, ao terminar ou fechar,
+   segue para o quadro "Regras da fila". O que a pessoa já viu fica em preferencias.tours_vistos ({ área: data }; cada um
+   só lê e grava a própria linha; RLS em sql/preferencias.sql).
    Cada passo procura o elemento na hora; o que não existe para o perfil, a aba ou os dados é pulado. */
 (function () {
   'use strict';
@@ -15,10 +16,11 @@
   const semMovimento = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Roteiro. alvos: seletores (um recorte para cada; "a, b" aceita qualquer um dos dois); o passo vale se algum alvo estiver visível.
-  // area/aba: o tour troca de área (e de aba) sozinho antes de mostrar o passo; sem area, é a Fila de Trabalho.
+  // area: o passeio mostra só os passos da área aberta (sem area, é a Fila de Trabalho). aba: o tour troca de aba sozinho.
+  // so11: só para quem não tem a 2ª Vara (não há Fila, onde o passo do menu aparece para os demais). extra: não conta como conteúdo.
   const PRIMEIRA = '.linhas li.linha:not(.cab)';
   const ROTEIRO = [
-    { alvos: ['#btn-areas'], anel: true, tit: 'Menu', txt: 'Clique neste botão (☰) para abrir as outras áreas do painel e a aparência (clara ou escura). Depois da fila, este passeio passa por cada área do menu.' },
+    { alvos: ['#btn-areas'], anel: true, tit: 'Menu', txt: 'Clique neste botão (☰) para abrir as outras áreas do painel e a aparência (clara ou escura). Cada área tem o seu próprio passeio.', extra: true },
     { alvos: ['#quem'], tit: 'Você', txt: 'Nome e perfil de quem está usando o painel.' },
     { alvos: ['#abas'], tit: 'Abas', txt: 'A primeira aba é a sua lista de processos. “Geral” mostra a fila de todos.' },
     { alvos: ['.contagens'], tit: 'Resumo da fila', txt: 'Quantos processos há em cada grupo: urgentes, devolvidos, prioritários, os demais e os concluídos. Clique num card para ir direto a essa parte da fila.' },
@@ -32,6 +34,7 @@
     { alvos: ['.linha [data-macao="abrir"]'], tit: 'Minuta', txt: 'Quando há um texto preparado para o processo, este botão o abre, com opção de copiar.' },
     { alvos: ['.jz-etq'], tit: 'Recomendação JS ou JT', txt: 'JS é a recomendação da Substituta e JT, a do Titular. Clique na etiqueta para ler o texto.' },
 
+    { area: 'metas', so11: true, extra: true, alvos: ['#btn-areas'], anel: true, tit: 'Menu', txt: 'Clique neste botão (☰) para abrir as outras áreas do painel e a aparência (clara ou escura). Cada área tem o seu próprio passeio.' },
     { area: 'metas', aba: 'visao', alvos: ['#v-metas .metas-grid'], tit: 'Metas CNJ', txt: 'Um cartão por meta, com o percentual de cumprimento (100% ou mais cumpre a meta), a variação desde a carga anterior e quantos processos faltam.' },
     { area: 'metas', aba: 'visao', alvos: ['#v-metas .metas-topo'], tit: 'De onde vêm os números', txt: 'Data da carga do Portal BI usada nos cartões.' },
     { area: 'metas', aba: 'pendentes', alvos: ['#v-metas .filtros', '[data-acao="metas-xlsx"]'], tit: 'Processos pendentes', txt: 'Na aba Pendentes, os processos que faltam em cada meta, com filtros por meta, instância e servidor. “Baixar planilha” leva a lista com os filtros aplicados.' },
@@ -59,31 +62,43 @@
     { alvos: ['#marca-nome'], tit: 'No celular', txt: 'O painel também funciona no celular: abra o mesmo endereço no navegador do telefone e entre com a mesma conta Google.' },
     { alvos: ['.dica-botao'], tit: 'Dica do dia', txt: 'Ao entrar, quando não há outro aviso, aparece uma dica sobre o trabalho na vara. Para ler as dicas quando quiser, clique aqui.' },
     { alvos: ['.qd-botao'], tit: 'Rever as regras da fila', txt: 'O quadro “Regras da fila” explica como os processos chegam até você. Para lê-lo de novo quando quiser, clique aqui.' },
-    { alvos: ['.tour-botao'], tit: 'Rever este passeio', txt: 'Para ver estas explicações de novo, clique em “Como usar”.' },
+    { alvos: ['#btn-tour'], tit: 'Rever este passeio', txt: 'Para ver estas explicações de novo, clique em “Como usar”. Cada área tem o seu.', extra: true },
+
+    { area: 'gestor', aba: 'ginicio', alvos: ['#painel-situacao-dados'], tit: 'Início', txt: 'Urgências, comunicado, recado e a situação dos dados: quando cada lista foi enviada.' },
+    { area: 'gestor', aba: 'gextracao', alvos: ['#v-gestao .painel'], tit: 'Extração de dados', txt: 'Os envios ao painel, como a lista do PJe+R e os relatórios do BI. Nada é gravado sem a sua confirmação.' },
+    { area: 'gestor', aba: 'gconfig', alvos: ['#v-gestao .painel'], tit: 'Configurações', txt: 'As regras das filas, a tabela de tarefas, o cadastro de acessos e as dicas.' },
+
+    { area: 'rotinas', alvos: ['#v-rotinas .rotinas > .painel'], tit: 'Rotinas com IA', txt: 'Cada rotina roda no computador em que você clicar. O resultado é sugestão: confira antes de gravar.' },
+    { area: 'rotinas', alvos: ['#v-rotinas .rotinas-grade'], tit: 'As rotinas', txt: 'Um cartão por rotina, com o botão para executar e a situação da última vez.' },
   ];
-  const NOME_AREA = { fila: 'Fila de Trabalho', metas: 'Metas CNJ', produtividade: 'Produtividade da Vara', parados: 'Processos Parados', inspecao: 'Inspeção Integrada', emails: 'E-mails', ajuda: 'Ajuda' };
-  const CHAVE_ABA = { metas: 'abaMetas', produtividade: 'abaProd', inspecao: 'abaInspecao', emails: 'abaEmails' };
-  const CONTEINER = { fila: 'main', metas: '#v-metas', produtividade: '#v-prod', parados: '#v-parados', inspecao: '#v-inspecao', emails: '#v-emails', ajuda: '#v-ajuda' };
+  // Último passo de cada área que não é a Fila (a Fila tem o dela, no fim do roteiro acima).
+  const REVER = { alvos: ['#btn-tour'], tit: 'Rever este passeio', txt: 'Para ver estas explicações de novo, clique em “Como usar”. Cada área tem o seu.', extra: true };
+  const NOME_AREA = { gestor: 'Painel do Gestor', rotinas: 'Rotinas com IA', fila: 'Fila de Trabalho', metas: 'Metas CNJ', produtividade: 'Produtividade da Vara', parados: 'Processos Parados', inspecao: 'Inspeção Integrada', emails: 'E-mails', ajuda: 'Ajuda' };
+  const CHAVE_ABA = { gestor: 'abaGestor', metas: 'abaMetas', produtividade: 'abaProd', inspecao: 'abaInspecao', emails: 'abaEmails' };
+  const CONTEINER = { gestor: '#v-gestao', rotinas: '#v-rotinas', fila: 'main', metas: '#v-metas', produtividade: '#v-prod', parados: '#v-parados', inspecao: '#v-inspecao', emails: '#v-emails', ajuda: '#v-ajuda' };
   const areaDe = p => p.area || 'fila';
 
-  const T = { ativo: false, passos: [], i: 0, dir: 1, tok: 0, esperando: false, origem: null, depois: null, atual: [], quadro: 0, el: null, lido: false, visto: null };
+  const T = { ativo: false, passos: [], i: 0, dir: 1, tok: 0, esperando: false, origem: null, depois: null, atual: [], quadro: 0, el: null, email: '', vistos: null, area: '', mostrou: false, pedido: 0 };
 
   // ---------- conta ----------
-  async function lerVisto() {
-    if (T.lido) return T.visto;
+  // { área: quando viu }. null: não deu para ler (aí o passeio não abre sozinho).
+  async function lerVistos() {
+    if (T.email === st.email && T.vistos) return T.vistos;
     try {
-      const { data, error } = await st.sb.from('preferencias').select('tour_visto').eq('email', st.email).maybeSingle();
+      const { data, error } = await st.sb.from('preferencias').select('tours_vistos').eq('email', st.email).maybeSingle();
       if (error) throw error;
-      T.visto = (data && data.tour_visto) || null;
-    } catch (e) { console.warn('Não consegui ler o tour da conta.', e); T.visto = 'erro'; }   // sem leitura: não incomoda com o tour
-    T.lido = true;
-    return T.visto;
+      T.email = st.email; T.vistos = Object.assign({}, data && data.tours_vistos);
+    } catch (e) { console.warn('Não consegui ler o tour da conta.', e); return null; }
+    return T.vistos;
   }
-  async function gravarVisto() {
+  async function gravarVisto(area) {
     if (st.verComo) return;   // só a visão da própria pessoa
-    T.visto = iso(Date.now());
+    const vistos = await lerVistos();
+    if (!vistos) return;   // sem a leitura, não grava por cima do que já havia
+    const agora = iso(Date.now());
+    vistos[area] = agora;
     try {
-      const { error } = await st.sb.from('preferencias').upsert({ email: st.email, tour_visto: T.visto, atualizado_em: T.visto }, { onConflict: 'email' });
+      const { error } = await st.sb.from('preferencias').upsert({ email: st.email, tours_vistos: vistos, atualizado_em: agora }, { onConflict: 'email' });
       if (error) throw error;
     } catch (e) { console.warn('Não consegui guardar o tour na conta.', e); }
   }
@@ -181,11 +196,10 @@
     }
     setTimeout(() => atualizarPosicao(true), semMovimento() ? 0 : 280);   // espera a rolagem suave antes de medir
   }
-  // Leva a tela à área e à aba do passo. Devolve true se mudou alguma coisa.
+  // Leva a tela à aba do passo. Devolve true se mudou alguma coisa.
   function levar(p) {
     const a = areaDe(p), k = CHAVE_ABA[a];
     let mudou = false;
-    if (st.area !== a) { if (P.irParaArea) P.irParaArea(a); else { st.area = a; P.render(); } mudou = true; }
     if (p.aba && k && st[k] !== p.aba) { st[k] = p.aba; P.render(); mudou = true; }
     return mudou;
   }
@@ -200,7 +214,7 @@
     const t0 = performance.now();
     const tentar = () => {
       if (tok !== T.tok || !T.ativo) return;
-      if (elementos(p).length) { T.esperando = false; focar(p); return; }
+      if (elementos(p).length) { T.esperando = false; if (!p.extra) T.mostrou = true; focar(p); return; }
       const c = document.querySelector(CONTEINER[areaDe(p)]);
       const carregando = !!c && /Carregando/.test(c.textContent);   // áreas que leem dados ao abrir
       if (performance.now() - t0 > (carregando ? 5000 : 700)) { T.esperando = false; pular(); return; }
@@ -218,14 +232,26 @@
   }
 
   // ---------- abrir e fechar ----------
+  // Passos da área aberta. Os de outra aba só são conferidos quando chegar a vez (a tela dela ainda não existe).
+  function passosDaArea(area) {
+    const so11 = P.tem2V ? !P.tem2V() : false;
+    const k = CHAVE_ABA[area];
+    return ROTEIRO.filter(p => areaDe(p) === area && (!p.so11 || so11) && ((p.aba && k && st[k] !== p.aba) || elementos(p).length > 0));
+  }
+  // Já há na tela algo da área para explicar? (área sem dados não abre o passeio nem fica marcada como vista)
+  const temConteudo = area => passosDaArea(area).some(p => !p.extra && elementos(p).length > 0);
+  // Outra janela aberta (quadro, dica, minuta, confirmação…): o passeio não abre por cima.
+  const janelaAberta = () => !!st.modal || !!st.menuAreas || !!document.querySelector('.modal-fundo');
   function abrir(depois) {
     if (T.ativo) return;
     if (st.menuAreas) { st.menuAreas = false; P.render(); }
-    const pode = P.areasPermitidas ? P.areasPermitidas() : ['fila'];
-    // Passos da área atual: conferidos já. Os das outras áreas, só quando chegar a vez (a tela delas ainda não existe).
-    T.passos = ROTEIRO.filter(p => areaDe(p) === st.area ? elementos(p).length > 0 : areaDe(p) !== 'fila' && pode.includes(areaDe(p)));
+    const area = st.area;
+    T.passos = passosDaArea(area);
+    if (!T.passos.some(p => !p.extra)) T.passos = [];
     if (!T.passos.length) { if (depois) depois(false); return; }
-    T.origem = { area: st.area, abas: Object.fromEntries(Object.values(CHAVE_ABA).map(k => [k, st[k]])) };
+    if (area !== 'fila' && elementos(REVER).length) T.passos.push(REVER);
+    T.origem = { abas: Object.fromEntries(Object.values(CHAVE_ABA).map(k => [k, st[k]])) };
+    T.area = area; T.mostrou = false;
     T.ativo = true; st.tour = true; T.atual = []; T.depois = depois || null;
     montar();
     irPasso(0, 1);
@@ -235,16 +261,16 @@
     T.ativo = false; st.tour = false; T.esperando = false; T.tok++;
     cancelAnimationFrame(T.quadro);
     if (T.el) { T.el.remove(); T.el = null; }
-    const o = T.origem; T.origem = null;   // volta para onde a pessoa estava (área e abas)
+    const o = T.origem; T.origem = null;   // volta para as abas em que a pessoa estava
     if (o) {
       for (const [k, v] of Object.entries(o.abas)) st[k] = v;
-      if (st.area !== o.area && P.irParaArea) P.irParaArea(o.area); else P.render();
+      P.render();
       window.scrollTo({ top: 0 });
     }
-    gravarVisto();
+    if (T.mostrou) gravarVisto(T.area);
     const d = T.depois; T.depois = null;
     if (d) d(true);   // true: o tour foi mostrado (a dica do dia não abre nesta entrada)
-    const bt = document.querySelector('.tour-botao'); if (bt) bt.focus({ preventScroll: true });
+    const bt = document.querySelector('#btn-tour'); if (bt) bt.focus({ preventScroll: true });
   }
   function ir(delta) {
     const j = T.i + delta;
@@ -253,19 +279,27 @@
     irPasso(j, delta);
   }
 
-  // Chamado depois do login (auto = true; "depois(abriu)" segue para o quadro "Regras da fila" e a dica do dia) e pelo botão "Como usar".
+  // Chamado depois do login e a cada troca de área (auto = true; na entrada, "depois(abriu)" segue para o quadro
+  // "Regras da fila" e a dica do dia) e pelo botão "Como usar" (auto = false).
   P.iniciarTour = async function (auto, depois) {
-    if (auto) {
-      const fora = st.perfil === 'gestor' || st.verComo || st.area !== 'fila';
-      if (fora || await lerVisto()) { if (depois) depois(false); return; }
+    if (!auto) { abrir(depois); return; }
+    const area = st.area, pedido = ++T.pedido;
+    const desistir = () => { if (depois) depois(false); };
+    const mudou = () => pedido !== T.pedido || st.area !== area || st.estado !== 'ok' || T.ativo;
+    if (st.perfil === 'gestor' || st.verComo || st.estado !== 'ok') return desistir();
+    const vistos = await lerVistos();
+    if (!vistos || vistos[area] || mudou()) return desistir();
+    const t0 = performance.now();   // espera os dados da área chegarem e a tela parar de ganhar partes
+    for (let antes = -1; ;) {
+      const agora = passosDaArea(area).filter(p => elementos(p).length > 0).length;
+      if (temConteudo(area) && agora === antes) break;
+      if (mudou() || (performance.now() - t0 > 6000 && !temConteudo(area))) return desistir();
+      if (performance.now() - t0 > 9000) break;
+      antes = agora;
+      await new Promise(r => setTimeout(r, 700));
     }
+    if (mudou() || janelaAberta()) return desistir();
     abrir(depois);
-  };
-
-  // ---------- botão na Fila (ao lado de "Regras da fila") ----------
-  P.botaoTour = function () {
-    const balao = 'Mostra de novo, passo a passo, onde fica cada coisa na fila';
-    return `<button type="button" class="btn discreto tour-botao" data-tour="abrir" data-balao="${esc(balao)}" aria-description="${esc(balao)}">Como usar</button>`;
   };
 
   // ---------- eventos ----------
