@@ -1254,6 +1254,32 @@
     return nums.filter(d => outra.has(d)).length / nums.length;
   }
 
+  // Minuta para colar no PJe: um parágrafo por linha, na fonte dos modelos da vara (Tahoma, tamanho médio).
+  // Sozinhos: título e assinatura centralizados, seções em maiúsculas (ou "II.1. …") em negrito, corpo justificado.
+  // No .txt, **texto** vira negrito; a linha inteira entre ** é um subtítulo (à esquerda).
+  function minutaFormatada(minuta) {
+    const linhas = String(minuta == null ? '' : minuta).split(/\r?\n/).filter(l => l.trim() !== '');
+    const limpa = l => l.replace(/\*\*(?=\S)(.*?\S)\*\*/g, '$1');
+    const maiusculas = t => t.length < 90 && t === t.toLocaleUpperCase('pt-BR') && /[A-ZÀ-Ú]{3}/.test(t);
+    const escHtml = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const html = linhas.map((l, i) => {
+      const t = l.trim(), puro = limpa(t);
+      const subtitulo = /^\*\*[^*]+\*\*$/.test(t);
+      const nome = maiusculas(puro) && /^Ju[ií]z/i.test(limpa((linhas[i + 1] || '').trim()));
+      const cargo = /^Ju[ií]z[a]? (Federal|de )/i.test(puro) && puro.length < 90 && !puro.endsWith('.');
+      let alinhar = 'justify', negrito = false;
+      if (nome) { alinhar = 'center'; negrito = true; }
+      else if (cargo || /^\[DOCUMENTO ASSINADO/i.test(puro)) alinhar = 'center';
+      else if ((i === 0 && maiusculas(puro)) || /^(DECISÃO|SENTENÇA|DESPACHO|ATO ORDINATÓRIO|CERTIDÃO)$/.test(puro)) { alinhar = 'center'; negrito = true; }
+      else if (subtitulo || maiusculas(puro) || /^[IVX]+\.\d+\.? .{1,80}[^.;:,]$/.test(puro)) { alinhar = 'left'; negrito = true; }
+      const recuo = '&nbsp;'.repeat(l.length - l.trimStart().length);
+      let corpo = escHtml(negrito ? puro : t).replace(/\*\*(?=\S)(.*?\S)\*\*/g, '<strong>$1</strong>');
+      if (negrito) corpo = `<strong>${corpo}</strong>`;
+      return `<p style="text-align: ${alinhar};"><span style="font-family: tahoma, arial, helvetica, sans-serif;"><span style="font-size: medium;">${recuo}${corpo}</span></span></p>`;
+    }).join('\n');
+    return { html, texto: linhas.map(limpa).join('\n') };
+  }
+
   root.Regras = {
     SETORES_11, SEM_CADASTRO_11, OUTROS_SETORES_11, SEM_SETOR_11, nomeSetor11, setoresExtras11, prepararLista11, linhasDaVara, fracaoDaOutraVara,
     fundirMarcas,
@@ -1263,5 +1289,6 @@
     paraPlanilha, tarefasParaPlanilha, slug, normTexto, soDigitos, chaveEmail, emailConcluido, pedidoDespacho,
     lerAnalise, analiseDesatualizada, classificarAnalises, mdParaHtml, LIMITE_ANALISE,
     lerRecomendacao, recomendacaoDesatualizada, LIMITE_RECOMENDACAO,
+    minutaFormatada,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -38,7 +38,7 @@
   // Texto a copiar como minuta: o que vem depois da linha de pontos que fecha o bloco de controle
   // (aviso "INÍCIO DA SENTENÇA", "INÍCIO DO DESPACHO" ou "INÍCIO DA DECISÃO"). Sem o marcador, devolve null (o botão "Copiar minuta" some).
   // Sai sem linhas em branco: o PJe já separa os parágrafos ao colar (decisão do Alberto, 25/11/2026).
-  // "Copiar tudo" e a janela continuam com o arquivo como veio.
+  // "Copiar tudo" e a janela continuam com o arquivo como veio. O "Copiar minuta" formata o texto (R.minutaFormatada).
   function textoDaMinuta(t) {
     const linhas = String(t == null ? '' : t).split(/\r?\n/);
     const i = linhas.findIndex(l => /IN[ÍI]CIO D(?:A SENTEN[ÇC]A|O DESPACHO|A DECIS[ÃA]O)/i.test(l));
@@ -48,6 +48,19 @@
     return linhas.slice(j + 1).filter(l => l.trim() !== '').join('\n');
   }
   P.textoDaMinuta = textoDaMinuta;
+
+  // Copia com formatação (o PJe mantém ao colar) e com o texto simples para os outros lugares.
+  // Pelo evento "copy", que leva o HTML sem o navegador reescrever os estilos.
+  async function copiarFormatada(minuta) {
+    const { html, texto } = R.minutaFormatada(minuta);
+    let levou = false;
+    const aoCopiar = e => { e.clipboardData.setData('text/html', html); e.clipboardData.setData('text/plain', texto); e.preventDefault(); levou = true; };
+    document.addEventListener('copy', aoCopiar);
+    try { document.execCommand('copy'); } finally { document.removeEventListener('copy', aoCopiar); }
+    if (levou) return true;
+    await navigator.clipboard.writeText(texto);
+    return false;
+  }
 
   // ---------- janela ----------
   function renderModal() {
@@ -62,7 +75,7 @@
         ${corpo}
         <div class="linha-botoes">
           <button class="btn primario" type="button" data-macao="copiar"${t == null ? ' disabled' : ''} data-balao="Copia o arquivo inteiro, com o controle de leitura" aria-description="Copia o arquivo inteiro, com o controle de leitura">Copiar tudo</button>
-          ${t != null && textoDaMinuta(t) != null ? '<button class="btn primario" type="button" data-macao="copiar-minuta" data-balao="Copia só o texto da minuta, sem o controle de leitura" aria-description="Copia só o texto da minuta, sem o controle de leitura">Copiar minuta</button>' : ''}
+          ${t != null && textoDaMinuta(t) != null ? '<button class="btn primario" type="button" data-macao="copiar-minuta" data-balao="Copia a minuta formatada para colar no PJe, sem o controle de leitura" aria-description="Copia a minuta formatada para colar no PJe, sem o controle de leitura">Copiar minuta</button>' : ''}
           <button class="btn" type="button" data-macao="baixar"${t == null ? ' disabled' : ''}>Baixar .txt</button>
           <button class="btn" type="button" data-macao="fechar">Fechar</button>
         </div>
@@ -97,7 +110,7 @@
       if (acao === 'abrir') await abrir(a.dataset.n);
       else if (acao === 'fechar' || (acao === 'fechar-fundo' && e.target === a)) { m.modal = null; renderModal(); }
       else if (acao === 'copiar' && m.modal) { await navigator.clipboard.writeText(m.textos[m.modal.n]); toast('Arquivo inteiro copiado.'); }
-      else if (acao === 'copiar-minuta' && m.modal) { const x = textoDaMinuta(m.textos[m.modal.n]); if (x == null) return; await navigator.clipboard.writeText(x); toast('Minuta copiada.'); }
+      else if (acao === 'copiar-minuta' && m.modal) { const x = textoDaMinuta(m.textos[m.modal.n]); if (x == null) return; toast(await copiarFormatada(x) ? 'Minuta copiada, já formatada.' : 'Minuta copiada sem formatação.'); }
       else if (acao === 'baixar' && m.modal) baixarTxt(m.modal.n);
       else if (acao === 'escolher') { const i = $('#min-arquivos'); if (i) i.click(); }
       else if (acao === 'gravar') await gravar();
@@ -231,7 +244,7 @@
     const ultimas = lista.slice(0, ULTIMAS).map(([n, i]) => linhaGravada(n, i, fora)).join('');
     return `<section class="painel" id="min-painel">
       <h2>Minutas</h2>
-      <p>Envie os arquivos .txt das minutas (um por processo, com o número do processo no nome do arquivo). Quem tem o processo na fila (Residente, Servidor ou Estagiário) abre o texto pelo botão “Minuta”, com a formatação do arquivo. O Diretor de Secretaria e o Servidor eventual não abrem minutas. A minuta é apagada sozinha 90 dias depois da conclusão do processo no painel.</p>
+      <p>Envie os arquivos .txt das minutas (um por processo, com o número do processo no nome do arquivo). Quem tem o processo na fila (Residente, Servidor ou Estagiário) abre o texto pelo botão “Minuta”; “Copiar minuta” leva o texto já formatado para o PJe (no .txt, **texto** vira negrito). O Diretor de Secretaria e o Servidor eventual não abrem minutas. A minuta é apagada sozinha 90 dias depois da conclusão do processo no painel.</p>
       <div class="linha-botoes"><input type="file" id="min-arquivos" accept=".txt,text/plain" multiple hidden>
         <button class="btn" type="button" data-macao="escolher">Escolher arquivos .txt</button>
         <span class="small muted">ou arraste os arquivos para cá</span></div>
