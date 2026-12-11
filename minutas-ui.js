@@ -184,7 +184,7 @@
       if (!erro && texto.length > LIMITE) erro = 'texto com mais de 20.000 caracteres';
       if (!erro && !texto.trim()) erro = 'arquivo vazio';
       const quem = n ? filas.get(n) || [] : [];
-      itens.push({ arquivo: f.name, n, texto, erro, quem, naFila: !!n && !ninguemVe(filas, n), substitui: !!n && !!m.lista[n], fecho: erro ? '' : avisoFecho(texto) });
+      itens.push({ arquivo: f.name, n, texto, erro, quem, naFila: !!n && !ninguemVe(filas, n), substitui: !!n && !!m.lista[n], fecho: erro ? '' : avisoFecho(texto), semCopia: !erro && /IN[ÍI]CIO D(A SENTEN[ÇC]A|O DESPACHO|A DECIS[ÃA]O)/i.test(texto) && textoDaMinuta(texto) == null });
     }
     m.imp = { itens };
     render();
@@ -223,14 +223,15 @@
 
   function previa(imp) {
     const ok = imp.itens.filter(i => !i.erro), naFila = ok.filter(i => i.naFila).length, foraFila = ok.length - naFila;
-    const semFecho = ok.filter(i => i.fecho), subst = ok.filter(i => i.substitui).length, erros = imp.itens.filter(i => i.erro);
+    const semFecho = ok.filter(i => i.fecho), semCopia = ok.filter(i => i.semCopia), subst = ok.filter(i => i.substitui).length, erros = imp.itens.filter(i => i.erro);
     const situacao = i => i.erro ? `<b>Não será gravado:</b> ${esc(i.erro)}`
       : i.naFila ? textoFilas(i.quem)
       : i.quem.length ? `<b>Só na fila de quem não abre minutas</b> (${i.quem.map(x => esc(nomeDe(x.id))).join(', ')})`
       : '<b>Fora das filas</b>';
-    const linhas = imp.itens.map(i => `<tr><td>${esc(i.arquivo)}</td><td class="mono">${i.n ? esc(fmtCNJ(i.n)) : '—'}</td><td>${situacao(i)}${!i.erro && i.substitui ? ' · substitui a anterior' : ''}${i.fecho ? `<div class="aviso erro"><b>Fecho fora do padrão:</b> ${esc(i.fecho)}.</div>` : ''}</td></tr>`).join('');
+    const linhas = imp.itens.map(i => `<tr><td>${esc(i.arquivo)}</td><td class="mono">${i.n ? esc(fmtCNJ(i.n)) : '—'}</td><td>${situacao(i)}${!i.erro && i.substitui ? ' · substitui a anterior' : ''}${i.fecho ? `<div class="aviso erro"><b>Fecho fora do padrão:</b> ${esc(i.fecho)}.</div>` : ''}${i.semCopia ? `<div class="aviso erro"><b>Sem a linha de pontos que fecha o controle de leitura:</b> o botão "Copiar minuta" não vai aparecer.</div>` : ''}</td></tr>`).join('');
     return `<div class="previa">
       <div><b>${imp.itens.length} ${imp.itens.length === 1 ? 'arquivo lido' : 'arquivos lidos'}</b>: ${naFila} na fila de alguém${foraFila ? `, ${foraFila} de processos fora das filas` : ''}${subst ? `, ${subst} ${subst === 1 ? 'substitui' : 'substituem'} minuta já gravada` : ''}.</div>
+      ${semCopia.length ? `<div class="aviso erro"><b>${semCopia.length} ${semCopia.length === 1 ? 'arquivo sem a linha de pontos' : 'arquivos sem a linha de pontos'}</b> que fecha o controle de leitura: nesses, o botão "Copiar minuta" não vai aparecer (detalhes na tabela).</div>` : ''}
       ${semFecho.length ? `<div class="aviso erro"><b>${semFecho.length} ${semFecho.length === 1 ? 'arquivo com o fecho fora do padrão' : 'arquivos com o fecho fora do padrão'}</b> (local, data ou linha "[DOCUMENTO ASSINADO ELETRONICAMENTE]"; detalhes na tabela). Eles ainda podem ser gravados: corrija os arquivos antes, se preferir.</div>` : ''}
       ${erros.length ? `<div class="aviso erro"><b>${erros.length} ${erros.length === 1 ? 'arquivo não será gravado' : 'arquivos não serão gravados'}</b> (motivo na tabela).</div>` : ''}
       ${foraFila ? '<div class="small muted">Processos fora das filas também são gravados: a minuta aparece quando o processo entrar na fila de alguém (no próximo envio da lista do PJe).</div>' : ''}
