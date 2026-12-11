@@ -1289,6 +1289,39 @@
     return { html, texto: linhas.map(limpa).join('\n') };
   }
 
+  // Controle de leitura da minuta (o que vem antes de "INÍCIO DA …"), para a janela do painel:
+  // a 1ª linha é o aviso, ">>> TIPO: …" vira etiqueta e cada ">>> Título" vira uma seção. Sem nada disso, null.
+  function controleDaMinuta(texto) {
+    const linhas = String(texto == null ? '' : texto).replace(/^\uFEFF/, '').split(/\r?\n/);
+    const inicio = linhas.findIndex(l => /IN[ÍI]CIO D(?:A SENTEN[ÇC]A|O DESPACHO|A DECIS[ÃA]O)/i.test(l));
+    const uteis = (inicio < 0 ? linhas : linhas.slice(0, inicio)).filter(l => !/^\s*[·.]{4,}\s*$/.test(l));
+    if (inicio < 0 && !uteis.some(l => l.startsWith('>>>'))) return null;
+    let aviso = '', tipo = '';
+    const secoes = [{ titulo: '', linhas: [] }];
+    for (const l of uteis) {
+      let m;
+      if (!aviso && /^(CONTROLE DE LEITURA|ORIENTAÇÃO)/.test(l)) aviso = l.trim();
+      else if (!tipo && (m = l.match(/^>>>\s*TIPO:\s*(.*)$/))) { tipo = m[1].trim(); secoes.push({ titulo: '', linhas: [] }); }
+      else if ((m = l.match(/^>>>\s*(.*)$/))) secoes.push({ titulo: m[1].trim(), linhas: [] });
+      else secoes[secoes.length - 1].linhas.push(l);
+    }
+    // Linha recuada continua o item de cima. Item numerado fica como parágrafo, para o número não recomeçar do 1.
+    const arrumar = ls => ls.reduce((saida, l) => {
+      const antes = saida[saida.length - 1] || '';
+      if (/^\s+\S/.test(l) && /^(\u200B?\d+[.)]|[-*])\s/.test(antes)) saida[saida.length - 1] = antes + ' ' + l.trim();
+      else if (/^\d+[.)]\s/.test(l)) saida.push('', '\u200B' + l);
+      else saida.push(l);
+      return saida;
+    }, []).join('\n');
+    const html = secoes.map(s => {
+      const corpo = mdParaHtml(arrumar(s.linhas));
+      if (!s.titulo && !corpo) return '';
+      const alerta = /^(CONFERIR|PARA QUEM CONFERE|NÃO PUDE LER)/.test(s.titulo) ? ' alerta' : '';
+      return `<section class="min-sec${alerta}">${s.titulo ? `<h4>${s.titulo.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</h4>` : ''}${corpo}</section>`;
+    }).join('');
+    return { aviso, tipo, html };
+  }
+
   root.Regras = {
     SETORES_11, SEM_CADASTRO_11, OUTROS_SETORES_11, SEM_SETOR_11, nomeSetor11, setoresExtras11, prepararLista11, linhasDaVara, fracaoDaOutraVara,
     fundirMarcas,
@@ -1298,6 +1331,6 @@
     paraPlanilha, tarefasParaPlanilha, slug, normTexto, soDigitos, chaveEmail, emailConcluido, pedidoDespacho,
     lerAnalise, analiseDesatualizada, classificarAnalises, mdParaHtml, LIMITE_ANALISE,
     lerRecomendacao, recomendacaoDesatualizada, LIMITE_RECOMENDACAO,
-    minutaFormatada,
+    minutaFormatada, controleDaMinuta,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -38,7 +38,7 @@
   // Texto a copiar como minuta: o que vem depois da linha de pontos que fecha o bloco de controle
   // (aviso "INÍCIO DA SENTENÇA", "INÍCIO DO DESPACHO" ou "INÍCIO DA DECISÃO"). Sem o marcador, devolve null (o botão "Copiar minuta" some).
   // Sai sem linhas em branco: o PJe já separa os parágrafos ao colar (decisão do Alberto, 25/11/2026).
-  // "Copiar tudo" e a janela continuam com o arquivo como veio. O "Copiar minuta" formata o texto (R.minutaFormatada).
+  // "Copiar tudo" e "Baixar .txt" continuam com o arquivo como veio. O "Copiar minuta" formata o texto (R.minutaFormatada).
   function textoDaMinuta(t) {
     const linhas = String(t == null ? '' : t).split(/\r?\n/);
     const i = linhas.findIndex(l => /IN[ÍI]CIO D(?:A SENTEN[ÇC]A|O DESPACHO|A DECIS[ÃA]O)/i.test(l));
@@ -63,12 +63,25 @@
   }
 
   // ---------- janela ----------
+  // Controle de leitura como as análises (títulos e destaques) e a minuta como vai para o PJe.
+  // Texto fora do padrão aparece como veio.
+  function corpoDaMinuta(t) {
+    const c = R.controleDaMinuta(t);
+    if (!c) return `<pre class="em-texto">${esc(t)}</pre>`;
+    const minuta = textoDaMinuta(t);
+    return `<div class="min-corpo" tabindex="0">
+      ${c.aviso ? `<p class="small muted">${esc(c.aviso)}</p>` : ''}
+      ${c.tipo || c.html ? `<div class="ia-texto">${c.tipo ? `<span class="min-tipo">${esc(c.tipo)}</span>` : ''}${c.html}</div>` : ''}
+      ${minuta != null ? `<div class="min-rotulo">Minuta</div><div class="min-doc">${R.minutaFormatada(minuta).html}</div>` : ''}
+    </div>`;
+  }
+
   function renderModal() {
     const el = $('#modal-minuta'); if (!el) return;
     const m = M(), s = m.modal;
     if (!s) { el.innerHTML = ''; return; }
     const t = m.textos[s.n];
-    const corpo = t == null ? (s.erro ? '<p class="aviso erro">Não foi possível abrir a minuta agora.</p>' : '<p>Carregando…</p>') : `<pre class="em-texto">${esc(t)}</pre>`;
+    const corpo = t == null ? (s.erro ? '<p class="aviso erro">Não foi possível abrir a minuta agora.</p>' : '<p>Carregando…</p>') : corpoDaMinuta(t);
     el.innerHTML = `<div class="modal-fundo" data-macao="fechar-fundo"><div class="modal em-modal" role="dialog" aria-modal="true" aria-labelledby="min-modal-tit">
       <h2 id="min-modal-tit">Minuta · <span class="mono">${esc(fmtCNJ(s.n))}</span></h2>
       <div class="corpo">

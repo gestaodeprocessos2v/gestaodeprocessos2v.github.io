@@ -721,6 +721,19 @@ a.btn { display: inline-block; text-decoration: none; }
 .ia-texto li { margin: 2px 0; }
 .ia-texto blockquote { margin: 6px 0; padding: 4px 10px; border-left: 3px solid var(--pri); background: var(--pri-bg); }
 .ia-pasta { margin-top: 8px; }
+/* Janela da minuta: controle de leitura no estilo das análises e a minuta como documento */
+.min-corpo { max-height: 62vh; overflow: auto; overflow-wrap: anywhere; }
+.min-corpo > * + * { margin-top: 12px; }
+.min-corpo .ia-texto { max-height: none; overflow: visible; }
+.min-tipo { display: inline-block; margin-top: 8px; padding: 3px 10px; border: 1px solid var(--novo); border-radius: 999px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; color: var(--novo); }
+.ia-texto .min-sec h4 { font-size: .8rem; letter-spacing: .04em; padding-bottom: 3px; border-bottom: 1px solid var(--line); }
+.min-sec.alerta { margin-top: 12px; padding: 2px 12px 4px; border-left: 3px solid var(--pri); border-radius: 6px; background: var(--pri-bg); }
+.ia-texto .min-sec.alerta h4 { margin-top: 8px; border: 0; color: var(--pri); }
+.min-rotulo { font-weight: 700; font-size: .9rem; color: var(--accent); }
+.min-doc { padding: 18px 24px; border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 6px; background: var(--surface); }
+.modal .corpo .min-doc p { margin: 0 0 11px; line-height: 1.55; }
+.min-doc span span { font-size: 14px !important; }
+@media (max-width: 560px) { .min-doc { padding: 12px; } }
 /* Recomendações da juíza (JS/JT): mesma forma da etiqueta "IA", cor própria */
 .jz-linha { margin-top: 6px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .jz-etq { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; max-width: 100%; text-align: left; font: inherit; font-size: 12.5px; line-height: 1.35; padding: 3px 8px; border-radius: 6px; cursor: pointer; background: var(--jz-bg); color: var(--ink); border: 1px solid transparent; border-left: 3px solid var(--jz); }
