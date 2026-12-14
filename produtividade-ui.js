@@ -51,7 +51,7 @@
     const s = S();
     try {
       const [eq, ev] = await Promise.all([
-        st.sb.from('produtividade_equipe').select('nome_bi,perfil,grupo,ordem,ativo').eq('vara', st.vara).order('ordem').order('nome_bi'),
+        st.sb.from('produtividade_equipe').select('nome_bi,perfil,grupo,ordem,ativo,mesmo_que').eq('vara', st.vara).order('ordem').order('nome_bi'),
         st.sb.from('produtividade_envios').select('id,enviado_em,enviado_por,arquivo,periodo_ini,periodo_fim,lidas,da_lista,novas,total_bi').eq('vara', st.vara).order('id', { ascending: false }).limit(40),
       ]);
       if (eq.error) throw eq.error;
@@ -335,19 +335,21 @@
       <td><input type="text" id="eq-nome-${i}" data-eq="nome_bi" data-i="${i}" value="${esc(p.nome_bi)}" aria-label="Nome no BI"></td>
       <td><input type="text" id="eq-perfil-${i}" list="eq-perfis" data-eq="perfil" data-i="${i}" value="${esc(p.perfil)}" aria-label="Perfil"></td>
       <td><input type="text" id="eq-grupo-${i}" list="eq-grupos" data-eq="grupo" data-i="${i}" value="${esc(p.grupo)}" aria-label="Grupo"></td>
+      <td><input type="text" id="eq-mesmo-${i}" list="eq-nomes" data-eq="mesmo_que" data-i="${i}" value="${esc(p.mesmo_que || '')}" aria-label="Mesma pessoa que" placeholder="—"></td>
       <td class="ck"><input type="checkbox" id="eq-ativo-${i}" data-eq="ativo" data-i="${i}"${p.ativo !== false ? ' checked' : ''} aria-label="Entra no dashboard"></td>
       <td><button class="btn discreto" type="button" data-acao="pr-eq-excluir" data-i="${i}">Excluir</button></td></tr>`).join('');
     return `<section class="painel largo" id="painel-equipe-prod">
       <h2>Equipe da Produtividade · ${esc(P.nomeVara())}</h2>
-      <p>Pessoas que entram no dashboard “Produtividade da Vara”. O <b>nome no BI</b> precisa ser igual ao que o relatório traz (maiúsculas e acentos não importam). Quem não está na lista é descartado quando o relatório é enviado. Se mudar o nome de alguém, os dados já guardados continuam com o nome antigo. Os dados dessa área só são visíveis para o gestor, o diretor e o(a) magistrado(a).</p>
+      <p>Pessoas que entram no dashboard “Produtividade da Vara”. O <b>nome no BI</b> precisa ser igual ao que o relatório traz (maiúsculas e acentos não importam). Quem não está na lista é descartado quando o relatório é enviado. Se mudar o nome de alguém, os dados já guardados continuam com o nome antigo. Quem aparece no BI com dois nomes fica nas duas linhas; na linha do segundo nome, escreva em <b>Mesma pessoa que</b> o nome principal, e o dashboard soma os dois numa linha só. Os dados dessa área só são visíveis para o gestor, o diretor e o(a) magistrado(a).</p>
       ${eq.erro ? `<div class="aviso erro">${esc(eq.erro)}</div>` : ''}
       <label class="campo"><span>Importar lista (.xlsx com Servidor, Perfil e Grupo)</span><input type="file" id="pr-lista-arq" accept=".xlsx"></label>
       <datalist id="eq-perfis">${distintos('perfil').map(v => `<option value="${esc(v)}">`).join('')}</datalist>
       <datalist id="eq-grupos">${distintos('grupo').map(v => `<option value="${esc(v)}">`).join('')}</datalist>
+      <datalist id="eq-nomes">${distintos('nome_bi').map(v => `<option value="${esc(v)}">`).join('')}</datalist>
       <div class="filtros dentro"><span id="eq-estado" class="small ${eq.alterada ? 'alterado' : 'muted'}">${eq.alterada ? 'Alterações não salvas' : `${s.equipe.length} ${s.equipe.length === 1 ? 'pessoa' : 'pessoas'}, tudo salvo`}</span>
         <div class="direita"><button class="btn" type="button" data-acao="pr-eq-incluir">Incluir pessoa</button></div></div>
-      <div class="tabela-wrap"><table><thead><tr><th>Nome no BI</th><th>Perfil</th><th>Grupo</th><th>Entra</th><th></th></tr></thead>
-      <tbody>${corpo || '<tr><td colspan="5" class="muted">Nenhuma pessoa. Importe a lista ou inclua manualmente.</td></tr>'}</tbody></table></div>
+      <div class="tabela-wrap"><table><thead><tr><th>Nome no BI</th><th>Perfil</th><th>Grupo</th><th>Mesma pessoa que</th><th>Entra</th><th></th></tr></thead>
+      <tbody>${corpo || '<tr><td colspan="6" class="muted">Nenhuma pessoa. Importe a lista ou inclua manualmente.</td></tr>'}</tbody></table></div>
       <div class="linha-botoes"><button class="btn primario" type="button" data-acao="pr-eq-salvar" ${eq.alterada && !eq.salvando ? '' : 'disabled'}>${eq.salvando ? 'Salvando…' : 'Salvar equipe'}</button>
         <button class="btn" type="button" data-acao="pr-eq-descartar" ${eq.alterada ? '' : 'disabled'}>Descartar alterações</button></div></section>`;
   };
@@ -368,7 +370,9 @@
     if (arquivo) {
       try {
         const x = await M.lerXlsx(await arquivo.arrayBuffer());
-        s.eq.rasc = X.lerEquipe(x.linhas); marcarEquipe();
+        // a planilha não tem "Mesma pessoa que": mantém o que já estava cadastrado para o mesmo nome
+        const antes = new Map(s.equipe.map(p => [norm(p.nome_bi), p.mesmo_que]));
+        s.eq.rasc = X.lerEquipe(x.linhas).map(p => ({ ...p, mesmo_que: antes.get(norm(p.nome_bi)) || null })); marcarEquipe();
         toast(`${s.eq.rasc.length} pessoas lidas. Confira e clique em Salvar equipe.`);
       } catch (e) { s.eq.erro = e.message || 'Não consegui ler a lista.'; }
     }
@@ -376,10 +380,19 @@
   }
   async function salvarEquipe() {
     const s = S(), eq = s.eq; if (!eq.rasc || eq.salvando) return;
-    const itens = eq.rasc.map((p, i) => ({ vara: st.vara, nome_bi: txt(p.nome_bi), perfil: txt(p.perfil), grupo: txt(p.grupo), ordem: i + 1, ativo: p.ativo !== false })).filter(p => p.nome_bi);
+    const itens = eq.rasc.map((p, i) => ({ vara: st.vara, nome_bi: txt(p.nome_bi), perfil: txt(p.perfil), grupo: txt(p.grupo), ordem: i + 1, ativo: p.ativo !== false, mesmo_que: txt(p.mesmo_que) || null })).filter(p => p.nome_bi);
     const vistos = new Set(), repetidas = [];
     for (const p of itens) { const k = norm(p.nome_bi); if (vistos.has(k)) repetidas.push(p.nome_bi); vistos.add(k); }
     if (repetidas.length) { toast('Nome repetido na lista: ' + repetidas.slice(0, 3).join('; ') + '. Exclua uma das linhas antes de salvar.'); return; }
+    // "Mesma pessoa que": precisa ser outro nome da lista, que não aponte para um terceiro (um nível só). Grava o nome como está na lista.
+    const porNorm = new Map(itens.map(p => [norm(p.nome_bi), p]));
+    for (const p of itens) {
+      if (!p.mesmo_que) continue;
+      const alvo = porNorm.get(norm(p.mesmo_que));
+      if (!alvo || alvo === p) { toast(`“Mesma pessoa que” de ${p.nome_bi} precisa ser outro nome da lista.`); return; }
+      if (alvo.mesmo_que) { toast(`${alvo.nome_bi} já aponta para outro nome. Em “Mesma pessoa que”, use o nome principal.`); return; }
+      p.mesmo_que = alvo.nome_bi;
+    }
     eq.salvando = true; render();
     try {
       const novos = new Set(itens.map(p => p.nome_bi)), remover = s.equipe.map(p => p.nome_bi).filter(n => !novos.has(n));

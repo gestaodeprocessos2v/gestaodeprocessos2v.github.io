@@ -193,12 +193,24 @@
   }
   const coberto = (ini, fim, cob) => (cob || []).some(([a, b]) => a <= ini && fim <= b);
 
+  // Mesma pessoa com dois nomes no BI: a linha com "mesmo_que" aponta para o nome principal (um nível só). Os registros continuam
+  // gravados com o nome que veio do BI; a soma é que junta os dois. Devolve um Map nome normalizado → linha principal.
+  function mapaEquipe(equipe) {
+    const base = new Map((equipe || []).filter(p => p && txt(p.nome_bi)).map(p => [normTexto(p.nome_bi), p]));
+    const eq = new Map();
+    for (const [k, p] of base) {
+      const alvo = txt(p.mesmo_que) ? base.get(normTexto(p.mesmo_que)) : null;
+      eq.set(k, alvo && alvo !== p && !txt(alvo.mesmo_que) ? alvo : p);
+    }
+    return eq;
+  }
+  const ehApelido = (eq, p) => eq.get(normTexto(p.nome_bi)) !== p;
   const grupoDe = (eq, pessoa) => (eq.get(normTexto(pessoa)) || {}).grupo || '';
 
   // Agregação do dashboard. dias: [{pessoa, dia, atividade, atividades}], procs: [{pessoa, dia, processos}] (como as views do banco).
-  // filtro: { perfil, grupo, pessoa } (vazio = todos). Só entram pessoas da lista da equipe.
+  // filtro: { perfil, grupo, pessoa } (vazio = todos). Só entram pessoas da lista da equipe; um segundo nome entra na linha do principal.
   function agregar({ dias, procs, equipe, filtro, ini, fim, gran, cob }) {
-    const eq = new Map((equipe || []).map(p => [normTexto(p.nome_bi), p]));
+    const eq = mapaEquipe(equipe);
     const f = filtro || {};
     const passa = nome => {
       const p = eq.get(normTexto(nome));
@@ -208,7 +220,7 @@
       if (f.grupo && p.grupo !== f.grupo) return false;
       if (Array.isArray(f.perfis) && !f.perfis.includes(perfil)) return false;   // lista presente e vazia = ninguém; ausente = todos
       if (Array.isArray(f.grupos) && !f.grupos.includes(grupo)) return false;
-      if (f.pessoa && normTexto(f.pessoa) !== normTexto(nome)) return false;
+      if (f.pessoa && normTexto(f.pessoa) !== normTexto(p.nome_bi)) return false;
       return true;
     };
     const dentro = d => (!ini || d >= ini) && (!fim || d <= fim);
@@ -219,19 +231,20 @@
       if (!buckets.has(b)) buckets.set(b, { inicio: b, grupos: {}, total: 0, processos: 0 });
       return buckets.get(b);
     };
+    const chaveDe = nome => normTexto(eq.get(normTexto(nome)).nome_bi);   // o segundo nome vira o principal
     const linhaPessoa = nome => {
-      const k = normTexto(nome);
+      const k = chaveDe(nome);
       if (!pessoas.has(k)) { const p = eq.get(k); pessoas.set(k, { pessoa: p.nome_bi, perfil: p.perfil, grupo: p.grupo, [ATIV_DOC]: 0, [ATIV_RETIF]: 0, [ATIV_TAREFA]: 0, total: 0, processos: 0, diasAtivos: 0 }); }
       return pessoas.get(k);
     };
-    for (const p of equipe || []) if (p.ativo !== false && passa(p.nome_bi)) linhaPessoa(p.nome_bi);
+    for (const p of equipe || []) if (p.ativo !== false && txt(p.nome_bi) && !ehApelido(eq, p) && passa(p.nome_bi)) linhaPessoa(p.nome_bi);
     for (const r of dias || []) {
       if (!dentro(r.dia) || !passa(r.pessoa)) continue;
       const lp = linhaPessoa(r.pessoa), b = bucket(r.dia), g = grupoDe(eq, r.pessoa) || '—';
       lp[r.atividade] = (lp[r.atividade] || 0) + r.atividades; lp.total += r.atividades;
       totais[r.atividade] = (totais[r.atividade] || 0) + r.atividades; totais.total += r.atividades;
       b.total += r.atividades; (b.grupos[g] = b.grupos[g] || { atividades: 0, processos: 0 }).atividades += r.atividades;
-      diasPessoa.set(normTexto(r.pessoa) + '|' + r.dia, 1);
+      diasPessoa.set(chaveDe(r.pessoa) + '|' + r.dia, 1);
     }
     for (const r of procs || []) {
       if (!dentro(r.dia) || !passa(r.pessoa)) continue;
