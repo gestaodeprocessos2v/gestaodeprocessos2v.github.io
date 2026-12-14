@@ -35,18 +35,9 @@
     return `<button class="btn" type="button" data-macao="abrir" data-n="${esc(digitos(l.n))}" data-balao="Ver a minuta feita por IA" aria-description="Ver a minuta feita por IA">Minuta</button>`;
   };
 
-  // Texto a copiar como minuta: o que vem depois da linha de pontos que fecha o bloco de controle
-  // (aviso "INÍCIO DA SENTENÇA", "INÍCIO DO DESPACHO" ou "INÍCIO DA DECISÃO"). Sem o marcador, devolve null (o botão "Copiar minuta" some).
-  // Sai sem linhas em branco: o PJe já separa os parágrafos ao colar (decisão do Alberto, 25/11/2026).
+  // Texto a copiar como minuta (sem o controle de leitura, as linhas em branco e o título do ato): R.textoDaMinuta.
   // "Copiar tudo" e "Baixar .txt" continuam com o arquivo como veio. O "Copiar minuta" formata o texto (R.minutaFormatada).
-  function textoDaMinuta(t) {
-    const linhas = String(t == null ? '' : t).split(/\r?\n/);
-    const i = linhas.findIndex(l => /IN[ÍI]CIO D(?:A SENTEN[ÇC]A|O DESPACHO|A DECIS[ÃA]O)/i.test(l));
-    if (i < 0) return null;
-    const j = linhas.findIndex((l, k) => k > i && /^\s*[·.]{4,}\s*$/.test(l));
-    if (j < 0) return null;
-    return linhas.slice(j + 1).filter(l => l.trim() !== '').join('\n');
-  }
+  const textoDaMinuta = R.textoDaMinuta;
   P.textoDaMinuta = textoDaMinuta;
 
   // Copia com formatação (o PJe mantém ao colar) e com o texto simples para os outros lugares.
@@ -88,7 +79,7 @@
         ${corpo}
         <div class="linha-botoes">
           <button class="btn primario" type="button" data-macao="copiar"${t == null ? ' disabled' : ''} data-balao="Copia o arquivo inteiro, com o controle de leitura" aria-description="Copia o arquivo inteiro, com o controle de leitura">Copiar tudo</button>
-          ${t != null && textoDaMinuta(t) != null ? '<button class="btn primario" type="button" data-macao="copiar-minuta" data-balao="Copia a minuta formatada para colar no PJe, sem o controle de leitura" aria-description="Copia a minuta formatada para colar no PJe, sem o controle de leitura">Copiar minuta</button>' : ''}
+          ${t != null && textoDaMinuta(t) != null ? '<button class="btn primario" type="button" data-macao="copiar-minuta" data-balao="Copia a minuta formatada para colar no PJe, sem o controle de leitura e sem o título do ato" aria-description="Copia a minuta formatada para colar no PJe, sem o controle de leitura e sem o título do ato">Copiar minuta</button>' : ''}
           <button class="btn" type="button" data-macao="baixar"${t == null ? ' disabled' : ''}>Baixar .txt</button>
           <button class="btn" type="button" data-macao="fechar">Fechar</button>
         </div>
@@ -160,16 +151,8 @@
     return 'Na fila de ' + (quem.length === 1 ? quem[0] : quem.slice(0, -1).join(', ') + ' e ' + quem[quem.length - 1]);
   }
 
-  // Confere o fecho padrão das minutas (as orientações, sem marcador de início, não levam assinatura).
-  // Devolve o que está fora do padrão, ou '' se estiver certo.
-  function avisoFecho(texto) {
-    if (!/IN[ÍI]CIO D(A SENTEN[ÇC]A|O DESPACHO|A DECIS[ÃA]O)/i.test(texto)) return '';
-    const p = [];
-    if (!texto.includes('[DOCUMENTO ASSINADO ELETRONICAMENTE]')) p.push('sem a linha [DOCUMENTO ASSINADO ELETRONICAMENTE]');
-    if (/data da assinatura\.?\s*$/im.test(texto)) p.push('local e data fora do padrão (o certo é "João Pessoa, na data de validação no sistema.")');
-    else if (!/João Pessoa, na data de validação no sistema\./.test(texto)) p.push('sem "João Pessoa, na data de validação no sistema."');
-    return p.join('; ');
-  }
+  // Fecho fora do padrão (magistrado ou servidor, conforme o tipo): R.avisoFechoMinuta.
+  const avisoFecho = R.avisoFechoMinuta;
 
   async function lerArquivos(arquivos) {
     const m = M(), filas = filasPorNumero();
@@ -184,7 +167,7 @@
       if (!erro && texto.length > LIMITE) erro = 'texto com mais de 20.000 caracteres';
       if (!erro && !texto.trim()) erro = 'arquivo vazio';
       const quem = n ? filas.get(n) || [] : [];
-      itens.push({ arquivo: f.name, n, texto, erro, quem, naFila: !!n && !ninguemVe(filas, n), substitui: !!n && !!m.lista[n], fecho: erro ? '' : avisoFecho(texto), semCopia: !erro && /IN[ÍI]CIO D(A SENTEN[ÇC]A|O DESPACHO|A DECIS[ÃA]O)/i.test(texto) && textoDaMinuta(texto) == null });
+      itens.push({ arquivo: f.name, n, texto, erro, quem, naFila: !!n && !ninguemVe(filas, n), substitui: !!n && !!m.lista[n], fecho: erro ? '' : avisoFecho(texto), semCopia: !erro && !!R.tipoDaMinuta(texto) && textoDaMinuta(texto) == null });
     }
     m.imp = { itens };
     render();
@@ -232,7 +215,7 @@
     return `<div class="previa">
       <div><b>${imp.itens.length} ${imp.itens.length === 1 ? 'arquivo lido' : 'arquivos lidos'}</b>: ${naFila} na fila de alguém${foraFila ? `, ${foraFila} de processos fora das filas` : ''}${subst ? `, ${subst} ${subst === 1 ? 'substitui' : 'substituem'} minuta já gravada` : ''}.</div>
       ${semCopia.length ? `<div class="aviso erro"><b>${semCopia.length} ${semCopia.length === 1 ? 'arquivo sem a linha de pontos' : 'arquivos sem a linha de pontos'}</b> que fecha o controle de leitura: nesses, o botão "Copiar minuta" não vai aparecer (detalhes na tabela).</div>` : ''}
-      ${semFecho.length ? `<div class="aviso erro"><b>${semFecho.length} ${semFecho.length === 1 ? 'arquivo com o fecho fora do padrão' : 'arquivos com o fecho fora do padrão'}</b> (local, data ou linha "[DOCUMENTO ASSINADO ELETRONICAMENTE]"; detalhes na tabela). Eles ainda podem ser gravados: corrija os arquivos antes, se preferir.</div>` : ''}
+      ${semFecho.length ? `<div class="aviso erro"><b>${semFecho.length} ${semFecho.length === 1 ? 'arquivo com o fecho fora do padrão' : 'arquivos com o fecho fora do padrão'}</b> (local, data ou linha "[DOCUMENTO ASSINADO ELETRONICAMENTE]"; certidão e ato ordinatório levam o fecho de servidor; detalhes na tabela). Eles ainda podem ser gravados: corrija os arquivos antes, se preferir.</div>` : ''}
       ${erros.length ? `<div class="aviso erro"><b>${erros.length} ${erros.length === 1 ? 'arquivo não será gravado' : 'arquivos não serão gravados'}</b> (motivo na tabela).</div>` : ''}
       ${foraFila ? '<div class="small muted">Processos fora das filas também são gravados: a minuta aparece quando o processo entrar na fila de alguém (no próximo envio da lista do PJe).</div>' : ''}
       <div class="tabela-wrap"><table><thead><tr><th>Arquivo</th><th>Processo</th><th>Situação</th></tr></thead><tbody>${linhas}</tbody></table></div>
@@ -270,7 +253,7 @@
     const ultimas = lista.slice(0, ULTIMAS).map(([n, i]) => linhaGravada(n, i, fora)).join('');
     return `<section class="painel" id="min-painel">
       <h2>Minutas</h2>
-      <p>Envie os arquivos .txt das minutas (um por processo, com o número do processo no nome do arquivo). Quem tem o processo na fila (Residente, Servidor ou Estagiário) abre o texto pelo botão “Minuta”; “Copiar minuta” leva o texto já formatado para o PJe (no .txt, **texto** vira negrito). O Diretor de Secretaria e o Servidor eventual não abrem minutas. A minuta é apagada sozinha 90 dias depois da conclusão do processo no painel.</p>
+      <p>Envie os arquivos .txt das minutas (um por processo, com o número do processo no nome do arquivo). Quem tem o processo na fila (Residente, Servidor ou Estagiário) abre o texto pelo botão “Minuta”; “Copiar minuta” leva o texto já formatado para o PJe, sem o título do ato, que o PJe já põe (no .txt, **texto** vira negrito). Valem sentença, decisão, despacho, certidão e ato ordinatório, cada um com o aviso “INÍCIO DA …” no arquivo. O Diretor de Secretaria e o Servidor eventual não abrem minutas. A minuta é apagada sozinha 90 dias depois da conclusão do processo no painel.</p>
       <div class="linha-botoes"><input type="file" id="min-arquivos" accept=".txt,text/plain" multiple hidden>
         <button class="btn" type="button" data-macao="escolher">Escolher arquivos .txt</button>
         <span class="small muted">ou arraste os arquivos para cá</span></div>

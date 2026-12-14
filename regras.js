@@ -1254,6 +1254,48 @@
     return nums.filter(d => outra.has(d)).length / nums.length;
   }
 
+  // Tipos de minuta pelo aviso que separa o controle de leitura do texto ("INÍCIO DA SENTENÇA" etc.).
+  // Certidão e ato ordinatório desde 14/12/2026 (assinados por servidor, com fecho próprio).
+  const AVISOS_MINUTA = [
+    ['sentenca', /IN[ÍI]CIO DA SENTEN[ÇC]A/i], ['despacho', /IN[ÍI]CIO DO DESPACHO/i], ['decisao', /IN[ÍI]CIO DA DECIS[ÃA]O/i],
+    ['certidao', /IN[ÍI]CIO DA CERTID[ÃA]O/i], ['ato', /IN[ÍI]CIO DO ATO ORDINAT[ÓO]RIO/i],
+  ];
+  const linhaDoAviso = l => AVISOS_MINUTA.find(([, re]) => re.test(l));
+  function tipoDaMinuta(texto) {
+    for (const l of String(texto == null ? '' : texto).split(/\r?\n/)) { const a = linhaDoAviso(l); if (a) return a[0]; }
+    return null;
+  }
+  const ehLinhaDePontos = l => /^\s*[·.]{4,}\s*$/.test(l);
+  // Título do ato ("DECISÃO", "SENTENÇA TIPO A"…): o PJe já põe a descrição do ato, então não vai na cópia (Alberto, 14/12/2026).
+  const ehTituloDoAto = l => { const t = l.replace(/\*\*/g, '').trim(); return t.length <= 60 && t === t.toLocaleUpperCase('pt-BR') && /^(SENTEN[ÇC]A|DECIS[ÃA]O|DESPACHO|CERTID[ÃA]O|ATO ORDINAT[ÓO]RIO)\b/.test(t); };
+
+  // Texto a copiar como minuta: o que vem depois da linha de pontos que fecha o aviso "INÍCIO DA …",
+  // sem linhas em branco (o PJe já separa os parágrafos ao colar; 25/11/2026) e sem o título do ato. Sem o aviso ou a linha de pontos, null.
+  function textoDaMinuta(texto) {
+    const linhas = String(texto == null ? '' : texto).split(/\r?\n/);
+    const i = linhas.findIndex(l => linhaDoAviso(l));
+    if (i < 0) return null;
+    const j = linhas.findIndex((l, k) => k > i && ehLinhaDePontos(l));
+    if (j < 0) return null;
+    const corpo = linhas.slice(j + 1).filter(l => l.trim() !== '');
+    if (corpo.length && ehTituloDoAto(corpo[0])) corpo.shift();
+    return corpo.join('\n');
+  }
+
+  // Confere o fecho da minuta; devolve o que está fora do padrão ('' se certo; orientação sem aviso não leva assinatura).
+  // Magistrado: "João Pessoa, na data de validação no sistema."; servidor (certidão e ato ordinatório): "João Pessoa, na data da assinatura eletrônica.".
+  function avisoFechoMinuta(texto) {
+    const tipo = tipoDaMinuta(texto);
+    if (!tipo) return '';
+    const p = [];
+    if (!texto.includes('[DOCUMENTO ASSINADO ELETRONICAMENTE]')) p.push('sem a linha [DOCUMENTO ASSINADO ELETRONICAMENTE]');
+    if (tipo === 'certidao' || tipo === 'ato') {
+      if (!/João Pessoa, na data da assinatura eletrônica\./.test(texto)) p.push('sem "João Pessoa, na data da assinatura eletrônica." (fecho de servidor)');
+    } else if (/data da assinatura\.?\s*$/im.test(texto) || /data da assinatura eletr[ôo]nica/i.test(texto)) p.push('local e data fora do padrão (o certo é "João Pessoa, na data de validação no sistema.")');
+    else if (!/João Pessoa, na data de validação no sistema\./.test(texto)) p.push('sem "João Pessoa, na data de validação no sistema."');
+    return p.join('; ');
+  }
+
   // Minuta para colar no PJe: um parágrafo por linha, na fonte dos modelos da vara (Tahoma, tamanho médio).
   // Sozinhos: título e assinatura centralizados, seções em maiúsculas (ou "II.1. …") em negrito, corpo justificado.
   // No .txt, **texto** vira negrito; a linha inteira entre ** é um subtítulo (à esquerda).
@@ -1275,6 +1317,7 @@
       let alinhar = 'justify', negrito = false;
       if (nome) { alinhar = 'center'; negrito = true; }
       else if (cargo || aviso) alinhar = 'center';
+      else if (/^João Pessoa(\/PB)?, na data d/.test(puro)) alinhar = 'left';
       else if ((i === 0 && maiusculas(puro)) || /^(DECISÃO|SENTENÇA|DESPACHO|ATO ORDINATÓRIO|CERTIDÃO)$/.test(puro)) { alinhar = 'center'; negrito = true; }
       else if (subtitulo || maiusculas(puro) || /^[IVX]+\.\d+\.? .{1,80}[^.;:,]$/.test(puro)) { alinhar = 'left'; negrito = true; }
       const recuo = '&nbsp;'.repeat(l.length - l.trimStart().length);
@@ -1293,8 +1336,8 @@
   // a 1ª linha é o aviso, ">>> TIPO: …" vira etiqueta e cada ">>> Título" vira uma seção. Sem nada disso, null.
   function controleDaMinuta(texto) {
     const linhas = String(texto == null ? '' : texto).replace(/^\uFEFF/, '').split(/\r?\n/);
-    const inicio = linhas.findIndex(l => /IN[ÍI]CIO D(?:A SENTEN[ÇC]A|O DESPACHO|A DECIS[ÃA]O)/i.test(l));
-    const uteis = (inicio < 0 ? linhas : linhas.slice(0, inicio)).filter(l => !/^\s*[·.]{4,}\s*$/.test(l));
+    const inicio = linhas.findIndex(l => linhaDoAviso(l));
+    const uteis = (inicio < 0 ? linhas : linhas.slice(0, inicio)).filter(l => !ehLinhaDePontos(l));
     if (inicio < 0 && !uteis.some(l => l.startsWith('>>>'))) return null;
     let aviso = '', tipo = '';
     const secoes = [{ titulo: '', linhas: [] }];
@@ -1331,6 +1374,6 @@
     paraPlanilha, tarefasParaPlanilha, slug, normTexto, soDigitos, chaveEmail, emailConcluido, pedidoDespacho,
     lerAnalise, analiseDesatualizada, classificarAnalises, mdParaHtml, LIMITE_ANALISE,
     lerRecomendacao, recomendacaoDesatualizada, LIMITE_RECOMENDACAO,
-    minutaFormatada, controleDaMinuta,
+    minutaFormatada, controleDaMinuta, tipoDaMinuta, textoDaMinuta, avisoFechoMinuta,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
