@@ -1350,8 +1350,10 @@
       .map(x => ({ x, n: paraTarefa.filter(l => l.t === x).length })).filter(o => o.n > 0 || o.x === f.tarefa);
     const opEtiquetas = etiquetas.map(x => ({ x, n: paraEtiqueta.filter(l => (l[campoEt] || []).includes(x)).length })).filter(o => o.n > 0 || o.x === f.etiqueta);
     // Filtro do JD: só aparece se há dados do JD e processos de Pagamentos na lista; mesma regra dos outros filtros (só opções com processos, com a quantidade).
+    // Desde 15/12/2026 (pedido do Alberto), o menu fica na tela mesmo quando outro filtro zera todas as opções (ex.: "Só com análise da IA").
     const paraJD = todas.filter(l => casa(l, 'jd'));
-    const opJD = (st.jd || st.pje1) && todas.some(ehPagamentos)
+    const temJD = !!(st.jd || st.pje1) && todas.some(ehPagamentos);
+    const opJD = temJD
       ? OPCOES_JD.map(([x, rot]) => ({ x, rot, n: paraJD.filter(l => casaJD(l, x)).length })).filter(o => o.n > 0 || o.x === f.jd) : [];
     // Botões de magistrado: contados com os outros filtros aplicados, para o botão não sumir nem mudar ao ser desligado.
     const paraMag = todas.filter(l => casa(l, 'mag'));
@@ -1391,7 +1393,7 @@
       ${eventual ? `<select id="filtro-setor" aria-label="Filtrar por setor"><option value="">Todos os setores</option>${opSetores.map(o => `<option value="${o.x}"${o.x === f.setor ? ' selected' : ''}>${esc(o.rot)} (${o.n})</option>`).join('')}</select>` : ''}
       <select id="filtro-tarefa" aria-label="Filtrar por tarefa"><option value="">Todas as tarefas</option>${opTarefas.map(o => `<option value="${esc(o.x)}"${o.x === f.tarefa ? ' selected' : ''}>${esc(o.x)} (${o.n})</option>`).join('')}</select>
       ${etiquetas.length ? `<select id="filtro-etiqueta" aria-label="Filtrar por etiqueta"><option value="">Todas as etiquetas</option>${opEtiquetas.map(o => `<option value="${esc(o.x)}"${o.x === f.etiqueta ? ' selected' : ''}>${esc(o.x)} (${o.n})</option>`).join('')}</select>` : ''}
-      ${opJD.length ? `<select id="filtro-jd" aria-label="Filtrar pela situação no JD"><option value="">Todos os processos</option>${opJD.map(o => `<option value="${o.x}"${o.x === f.jd ? ' selected' : ''}>${esc(o.rot)} (${o.n})</option>`).join('')}</select>` : ''}
+      ${temJD ? `<select id="filtro-jd" aria-label="Filtrar pela situação no JD"><option value="">Todos os processos</option>${opJD.map(o => `<option value="${o.x}"${o.x === f.jd ? ' selected' : ''}>${esc(o.rot)} (${o.n})</option>`).join('')}</select>` : ''}
       <label class="small"><input type="checkbox" id="mostrar-concluidos"${f.concl ? ' checked' : ''}> Mostrar concluídos</label>
       ${caixaIA('so-minuta', !!f.soMinuta, nMinuta, 'Só com minuta', 'Mostra só os processos que têm minuta gravada no painel')}
       ${caixaIA('so-analise', !!f.soAnalise, nAnalise, 'Só com análise da IA', 'Mostra só os processos que têm análise da IA')}
