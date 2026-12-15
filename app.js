@@ -115,7 +115,7 @@
       if (tipo === 'diretor' && !inc.diretor) continue;
       const ps = pessoas().filter(p => (p.tipo || 'servidor') === tipo && !fora.has(p.id));
       if (!ps.length) continue;
-      h += `<optgroup label="${plural}">` + ps.map(p => `<option value="${esc(p.id)}"${p.id === sel ? ' selected' : ''}>${esc(p.nome)}</option>`).join('') + '</optgroup>';
+      h += `<optgroup label="${plural}">` + ps.map(p => `<option value="${esc(p.id)}"${p.id === sel ? ' selected' : ''}>${esc(p.nome)}${inc.contar ? ` (${inc.contar(p.id)})` : ''}</option>`).join('') + '</optgroup>';
     }
     return h;
   }
@@ -973,7 +973,7 @@
     const mostrarSel = ok && st.area === 'fila' && st.perfil === 'gestor' && pessoas().length > 0;
     sel.hidden = !mostrarSel;
     if (mostrarSel) {
-      const h = opcoesPessoas(st.verComo, 'Ver a fila como…', null, { diretor: true });
+      const h = opcoesPessoas(st.verComo, 'Ver a fila como…', null, { diretor: true, contar: contarVerComo });
       if (sel.dataset.h !== h) { sel.innerHTML = h; sel.dataset.h = h; }
       sel.value = st.verComo;
     }
@@ -1299,6 +1299,35 @@
     return { campo: dir ? 'ed' : 'et', lista: dir ? (cfg.etiquetasDiretor || []).map(x => x.e).filter(Boolean) : [...new Set(R.etiquetasFiltro(cfg).map(x => x.e).filter(Boolean))], especial: !!alvo && ehEspecial(alvo) };
   }
 
+  // Filtros da tela da fila (f = st.vis[modo]). ign: filtro a ignorar ('tarefa', 'etiqueta' etc.), para contar cada opção
+  // do filtro com os outros filtros aplicados. Usado na lista (renderLista) e na contagem do "Ver a fila como…" (contarVerComo).
+  function filtroDaTela(f, modo, campoEt, verFiltrosIA) {
+    const comDono = modo === 'geral' || modo === 'eventual';
+    const busca = R.normTexto(f.busca);
+    const buscaDig = R.soDigitos(f.busca);
+    return (l, ign) => {
+      if (l.concluido && !f.concl) return false;
+      if (ign !== 'setor' && f.setor && l.s !== f.setor) return false;
+      if (ign !== 'tarefa' && f.tarefa && l.t !== f.tarefa) return false;
+      if (ign !== 'etiqueta' && f.etiqueta && !(l[campoEt] || []).includes(f.etiqueta)) return false;
+      if (ign !== 'jd' && !casaJD(l, f.jd)) return false;
+      if (ign !== 'mag' && !magPassa(f, magDoCargo(l.cg))) return false;
+      if (verFiltrosIA && ign !== 'minuta' && f.soMinuta && !temMinuta(l)) return false;
+      if (verFiltrosIA && ign !== 'analise' && f.soAnalise && !temAnalise(l)) return false;
+      if (!busca) return true;
+      if (buscaDig.length >= 4 && R.soDigitos(l.n).includes(buscaDig)) return true;
+      return R.normTexto([l.n, l.c, l.t, l.cg, l.motivo, l.anot, comDono ? nomeDe(l.dono) : ''].join(' ')).includes(busca);
+    };
+  }
+
+  // "Ver a fila como…" (15/12/2026, pedido do Alberto): quantos processos da fila da pessoa passam nos filtros da tela
+  // (os da fila aberta no "ver como" ou os da Geral, sem o filtro de servidor). Pessoa com 0 continua na lista, com "(0)".
+  function contarVerComo(id) {
+    const f = st.verComo ? st.vis.fila : st.vis.geral;
+    const casa = filtroDaTela(f, 'fila', tipoDe(id) === 'diretor' ? 'ed' : 'et', PERFIS_FILTRO_IA.includes(st.perfil));
+    return linhasFila(id).filter(l => casa(l)).length;
+  }
+
   function renderLista(modo) {
     const v = $('#v-' + modo);
     const f = st.vis[modo];
@@ -1318,22 +1347,7 @@
     const { campo: campoEt, lista: listaEt, especial } = etConfig(modo);
     const etiquetas = listaEt.filter(x => todas.some(l => (l[campoEt] || []).includes(x)));
     if (f.etiqueta && !etiquetas.includes(f.etiqueta)) f.etiqueta = '';
-    const busca = R.normTexto(f.busca);
-    const buscaDig = R.soDigitos(f.busca);
-    // ign: filtro a ignorar ('tarefa' ou 'etiqueta'), para contar cada opção do filtro com os outros filtros aplicados.
-    const casa = (l, ign) => {
-      if (l.concluido && !f.concl) return false;
-      if (ign !== 'setor' && f.setor && l.s !== f.setor) return false;
-      if (ign !== 'tarefa' && f.tarefa && l.t !== f.tarefa) return false;
-      if (ign !== 'etiqueta' && f.etiqueta && !(l[campoEt] || []).includes(f.etiqueta)) return false;
-      if (ign !== 'jd' && !casaJD(l, f.jd)) return false;
-      if (ign !== 'mag' && !magPassa(f, magDoCargo(l.cg))) return false;
-      if (verFiltrosIA && ign !== 'minuta' && f.soMinuta && !temMinuta(l)) return false;
-      if (verFiltrosIA && ign !== 'analise' && f.soAnalise && !temAnalise(l)) return false;
-      if (!busca) return true;
-      if (buscaDig.length >= 4 && R.soDigitos(l.n).includes(buscaDig)) return true;
-      return R.normTexto([l.n, l.c, l.t, l.cg, l.motivo, l.anot, geral || eventual ? nomeDe(l.dono) : ''].join(' ')).includes(busca);
-    };
+    const casa = filtroDaTela(f, modo, campoEt, verFiltrosIA);
     const visiveis = todas.filter(l => casa(l));
     // Só com minuta / Só com análise da IA: contadas com os outros filtros; a caixa some sem processos (a marcada fica).
     const nMinuta = verFiltrosIA ? todas.filter(l => casa(l, 'minuta') && temMinuta(l)).length : 0;
