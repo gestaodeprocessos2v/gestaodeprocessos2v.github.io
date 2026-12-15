@@ -1213,8 +1213,8 @@
     const dis = st.verComo && modo !== 'gestor' ? ' disabled data-balao="Visualização somente leitura" aria-description="Visualização somente leitura"' : '';
     const anot = anotacoesHTML(l, dis);
     if (geral) {
-      // Visitante: sem fila própria, lê a minuta na Geral (só leitura; os demais perfis a veem na própria fila).
-      if (st.perfil === 'visitante' && window.PAINEL.botaoMinuta) acoes += window.PAINEL.botaoMinuta(l);
+      // Minuta também na Geral (desde 15/12/2026, pedido do Alberto), para todo perfil que lê minutas (só leitura).
+      if (window.PAINEL.botaoMinuta) acoes += window.PAINEL.botaoMinuta(l);
     } else if (eventual) {
       // Servidor eventual (desde 01/12/2026): conclui, desfaz e envia, como o servidor; anota pela coluna Anotação. Não devolve.
       acoes = l.concluido ? '<button class="btn" data-acao="desfazer">Desfazer</button>'

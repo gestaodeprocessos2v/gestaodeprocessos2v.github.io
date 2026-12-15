@@ -2,7 +2,7 @@
    O Gestor envia um .txt por processo (Painel do Gestor → Extração de dados → "Minutas"); quem tem o processo na fila
    (Residente, Servidor, Estagiário ou o Gestor) abre o texto pelo botão "Minuta".
    O texto é guardado e mostrado como veio (quebras de linha, linhas em branco e recuos). O banco apaga a minuta
-   90 dias depois da conclusão no painel (sql/minutas_residente.sql). Quem lê: Gestor, Servidor, Estagiário, Residente e Visitante (RLS, sql/minutas_leitura_todos.sql e sql/visitante_leitura.sql). */
+   90 dias depois da conclusão no painel (sql/minutas_residente.sql). Quem lê: todos os perfis da 2ª Vara (RLS, sql/minutas_leitura_geral.sql, desde 15/12/2026); o botão aparece também na visão Geral. */
 (function () {
   'use strict';
   const P = window.PAINEL;
@@ -10,7 +10,7 @@
   const { st, esc, toast, falha, dataBR, dataHoraBR, todas, iso, ms, pessoas, filaDe, nomeDe, R } = P;
   const $ = sel => document.querySelector(sel);
   const render = () => P.render();
-  const PERFIS_MINUTAS = ['gestor', 'servidor', 'estagiario', 'residente', 'visitante'];   // perfis com fila e o visitante, na Geral (o eventual não tem o botão)
+  const PERFIS_MINUTAS = ['gestor', 'servidor', 'estagiario', 'residente', 'visitante', 'diretor', 'magistrado', 'eventual'];   // todos os perfis da 2ª Vara (desde 15/12/2026); na fila própria do eventual não há botão, só na Geral
   const LIMITE = 20000;   // caracteres, o mesmo do banco
   const DIA = 86400000;
   const fmtCNJ = n => (n && n.length === 20 ? `${n.slice(0, 7)}-${n.slice(7, 9)}.${n.slice(9, 13)}.${n.slice(13, 14)}.${n.slice(14, 16)}.${n.slice(16)}` : n);
@@ -253,7 +253,7 @@
     const ultimas = lista.slice(0, ULTIMAS).map(([n, i]) => linhaGravada(n, i, fora)).join('');
     return `<section class="painel" id="min-painel">
       <h2>Minutas</h2>
-      <p>Envie os arquivos .txt das minutas (um por processo, com o número do processo no nome do arquivo). Quem tem o processo na fila (Residente, Servidor ou Estagiário) abre o texto pelo botão “Minuta”; “Copiar minuta” leva o texto já formatado para o PJe, sem o título do ato, que o PJe já põe (no .txt, **texto** vira negrito). Valem sentença, decisão, despacho, certidão e ato ordinatório, cada um com o aviso “INÍCIO DA …” no arquivo. O Diretor de Secretaria e o Servidor eventual não abrem minutas. A minuta é apagada sozinha 90 dias depois da conclusão do processo no painel.</p>
+      <p>Envie os arquivos .txt das minutas (um por processo, com o número do processo no nome do arquivo). Quem tem o processo na fila (Residente, Servidor ou Estagiário) abre o texto pelo botão “Minuta”; “Copiar minuta” leva o texto já formatado para o PJe, sem o título do ato, que o PJe já põe (no .txt, **texto** vira negrito). Valem sentença, decisão, despacho, certidão e ato ordinatório, cada um com o aviso “INÍCIO DA …” no arquivo. Na visão Geral da Fila de Trabalho, todos os perfis veem o botão “Minuta”. A minuta é apagada sozinha 90 dias depois da conclusão do processo no painel.</p>
       <div class="linha-botoes"><input type="file" id="min-arquivos" accept=".txt,text/plain" multiple hidden>
         <button class="btn" type="button" data-macao="escolher">Escolher arquivos .txt</button>
         <span class="small muted">ou arraste os arquivos para cá</span></div>
