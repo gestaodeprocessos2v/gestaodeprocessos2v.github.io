@@ -361,6 +361,10 @@
   const PERFIS_PARADOS = ['gestor', 'diretor', 'magistrado', 'visitante'];
   // Inspeção Integrada (listas do painel de inspeção do BI): todos os perfis, só leitura; quem grava é só o gestor (RLS).
   const PERFIS_INSPECAO = Object.keys(PERFIS);
+  // Filtros "Só com minuta" e "Só com análise da IA" na Fila de Trabalho (15/12/2026, pedido do Alberto): gestor, diretor e magistrado(a).
+  const PERFIS_FILTRO_IA = ['gestor', 'diretor', 'magistrado'];
+  const temMinuta = l => !!(st.minutas && st.minutas.lista && st.minutas.lista[R.soDigitos(l.n)]);
+  const temAnalise = l => !!(st.analises && st.analises.lista && st.analises.lista[R.soDigitos(l.n)]);
   // Itens do menu ☰. Painel do Gestor: só o gestor, sempre o primeiro.
   function areasDisponiveis() {
     // Quem só tem a 11ª Vara: sem Fila de Trabalho e sem E-mails (são da 2ª).
@@ -1299,6 +1303,7 @@
     const v = $('#v-' + modo);
     const f = st.vis[modo];
     const geral = modo === 'geral', eventual = modo === 'eventual';
+    const verFiltrosIA = PERFIS_FILTRO_IA.includes(st.perfil) && !eventual;
     if (!st.config) {
       v.innerHTML = `<div class="vazio"><h2>O painel ainda não foi configurado</h2><p>${st.perfil === 'gestor' ? 'Abra Painel do Gestor → Configurações para cadastrar as pessoas e as regras de distribuição.' : 'Aguarde o gestor cadastrar as pessoas e as regras de distribuição.'}</p></div>`;
       return;
@@ -1323,11 +1328,18 @@
       if (ign !== 'etiqueta' && f.etiqueta && !(l[campoEt] || []).includes(f.etiqueta)) return false;
       if (ign !== 'jd' && !casaJD(l, f.jd)) return false;
       if (ign !== 'mag' && !magPassa(f, magDoCargo(l.cg))) return false;
+      if (verFiltrosIA && ign !== 'minuta' && f.soMinuta && !temMinuta(l)) return false;
+      if (verFiltrosIA && ign !== 'analise' && f.soAnalise && !temAnalise(l)) return false;
       if (!busca) return true;
       if (buscaDig.length >= 4 && R.soDigitos(l.n).includes(buscaDig)) return true;
       return R.normTexto([l.n, l.c, l.t, l.cg, l.motivo, l.anot, geral || eventual ? nomeDe(l.dono) : ''].join(' ')).includes(busca);
     };
     const visiveis = todas.filter(l => casa(l));
+    // Só com minuta / Só com análise da IA: contadas com os outros filtros; a caixa some sem processos (a marcada fica).
+    const nMinuta = verFiltrosIA ? todas.filter(l => casa(l, 'minuta') && temMinuta(l)).length : 0;
+    const nAnalise = verFiltrosIA ? todas.filter(l => casa(l, 'analise') && temAnalise(l)).length : 0;
+    const caixaIA = (id, marcada, n, rot, balao) => verFiltrosIA && (n > 0 || marcada)
+      ? `<label class="small" data-balao="${balao}" aria-description="${balao}"><input type="checkbox" id="${id}"${marcada ? ' checked' : ''}> ${rot} (${n})</label>` : '';
     // Filtro de setor (só na aba do servidor eventual): primeiro filtro, com a quantidade de cada setor.
     const paraSetor = eventual ? todas.filter(l => casa(l, 'setor')) : [];
     const opSetores = eventual ? SETORES.filter(([id]) => setoresEventual().includes(id))
@@ -1357,7 +1369,7 @@
       fonte: `Lista do PJe: ${ultimaLista ? dataHoraBR(ultimaLista) : 'ainda não enviada'}${st.jd && st.jd.em ? ` · JD: ${dataHoraBR(st.jd.em)}` : ''}${st.pje1 && st.pje1.em ? ` · PJE1: ${dataHoraBR(st.pje1.em)}` : ''}`,
       filtros: [textoMagistrados(f), buscaTxt && `Busca: “${buscaTxt}”`, geral && f.pessoa && 'Servidor(a): ' + nomeDe(f.pessoa), nomeVisao && 'Mostrar: ' + nomeVisao,
         eventual && f.setor && 'Setor: ' + (NOME_SETOR[f.setor] || f.setor), f.tarefa && 'Tarefa: ' + f.tarefa, f.etiqueta && 'Etiqueta: ' + f.etiqueta,
-        f.jd && 'JD: ' + ((OPCOES_JD.find(o => o[0] === f.jd) || [])[1] || f.jd), f.concl && 'Com os concluídos'],
+        f.jd && 'JD: ' + ((OPCOES_JD.find(o => o[0] === f.jd) || [])[1] || f.jd), f.concl && 'Com os concluídos', verFiltrosIA && f.soMinuta && 'Só com minuta', verFiltrosIA && f.soAnalise && 'Só com análise da IA'],
     };
 
     let h = '';
@@ -1381,6 +1393,8 @@
       ${etiquetas.length ? `<select id="filtro-etiqueta" aria-label="Filtrar por etiqueta"><option value="">Todas as etiquetas</option>${opEtiquetas.map(o => `<option value="${esc(o.x)}"${o.x === f.etiqueta ? ' selected' : ''}>${esc(o.x)} (${o.n})</option>`).join('')}</select>` : ''}
       ${opJD.length ? `<select id="filtro-jd" aria-label="Filtrar pela situação no JD"><option value="">Todos os processos</option>${opJD.map(o => `<option value="${o.x}"${o.x === f.jd ? ' selected' : ''}>${esc(o.rot)} (${o.n})</option>`).join('')}</select>` : ''}
       <label class="small"><input type="checkbox" id="mostrar-concluidos"${f.concl ? ' checked' : ''}> Mostrar concluídos</label>
+      ${caixaIA('so-minuta', !!f.soMinuta, nMinuta, 'Só com minuta', 'Mostra só os processos que têm minuta gravada no painel')}
+      ${caixaIA('so-analise', !!f.soAnalise, nAnalise, 'Só com análise da IA', 'Mostra só os processos que têm análise da IA')}
       <div class="direita"><button class="btn" type="button" data-acao="baixar"${ordemTela.length ? '' : ' disabled'} data-balao="${BALAO_PLANILHA('os processos')}" data-balao-dir="dir" aria-description="${BALAO_PLANILHA('os processos')}">Baixar planilha</button></div>
     </div>`;
 
@@ -1887,6 +1901,8 @@
         if (e.target.id === 'filtro-visao') { f.visao = e.target.value; f.tarefa = ''; f.etiqueta = ''; f.jd = ''; f.limite = LIMITE_NORMAL; render(); }
         if (e.target.id === 'filtro-pessoa') { f.pessoa = e.target.value; f.visao = ''; f.tarefa = ''; f.etiqueta = ''; f.jd = ''; f.limite = LIMITE_NORMAL; render(); }
         if (e.target.id === 'mostrar-concluidos') { f.concl = e.target.checked; render(); }
+        if (e.target.id === 'so-minuta') { f.soMinuta = e.target.checked; f.limite = LIMITE_NORMAL; render(); }
+        if (e.target.id === 'so-analise') { f.soAnalise = e.target.checked; f.limite = LIMITE_NORMAL; render(); }
       });
     }
     const modal = $('#modal');
