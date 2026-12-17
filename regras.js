@@ -1277,8 +1277,11 @@
   // Título do ato ("DECISÃO", "SENTENÇA TIPO A"…): o PJe já põe a descrição do ato, então não vai na cópia (Alberto, 14/12/2026).
   const ehTituloDoAto = l => { const t = l.replace(/\*\*/g, '').trim(); return t.length <= 60 && t === t.toLocaleUpperCase('pt-BR') && /^(SENTEN[ÇC]A|DECIS[ÃA]O|DESPACHO|CERTID[ÃA]O|ATO ORDINAT[ÓO]RIO)\b/.test(t); };
 
+  // Linha só com o número do processo ("PROCESSO Nº …"): a janela já mostra e o PJe já põe (Alberto, 17/12/2026).
+  const ehLinhaDoProcesso = l => /^PROCESSO\s*(N[º°o.]{0,2})?\s*:?\s*\d{7}-?\d{2}\.?\d{4}\.?\d\.?\d{2}\.?\d{4}\.?$/i.test(l.replace(/\*\*/g, '').trim());
+
   // Texto a copiar como minuta: o que vem depois da linha de pontos que fecha o aviso "INÍCIO DA …",
-  // sem linhas em branco (o PJe já separa os parágrafos ao colar; 25/11/2026) e sem o título do ato. Sem o aviso ou a linha de pontos, null.
+  // sem linhas em branco (o PJe já separa os parágrafos ao colar; 25/11/2026) e sem o cabeçalho (número do processo e título do ato). Sem o aviso ou a linha de pontos, null.
   function textoDaMinuta(texto) {
     const linhas = String(texto == null ? '' : texto).split(/\r?\n/);
     const i = linhas.findIndex(l => linhaDoAviso(l));
@@ -1286,7 +1289,7 @@
     const j = linhas.findIndex((l, k) => k > i && ehLinhaDePontos(l));
     if (j < 0) return null;
     const corpo = linhas.slice(j + 1).filter(l => l.trim() !== '');
-    if (corpo.length && ehTituloDoAto(corpo[0])) corpo.shift();
+    while (corpo.length && (ehLinhaDoProcesso(corpo[0]) || ehTituloDoAto(corpo[0]))) corpo.shift();
     return corpo.join('\n');
   }
 
@@ -1326,7 +1329,7 @@
       if (nome) { alinhar = 'center'; negrito = true; }
       else if (cargo || aviso) alinhar = 'center';
       else if (/^João Pessoa(\/PB)?, na data d/.test(puro)) alinhar = 'left';
-      else if ((i === 0 && maiusculas(puro)) || /^(DECISÃO|SENTENÇA|DESPACHO|ATO ORDINATÓRIO|CERTIDÃO)$/.test(puro)) { alinhar = 'center'; negrito = true; }
+      else if ((i === 0 && maiusculas(puro) && !/^[IVX]+\b/.test(puro)) || /^(DECISÃO|SENTENÇA|DESPACHO|ATO ORDINATÓRIO|CERTIDÃO)$/.test(puro)) { alinhar = 'center'; negrito = true; }
       else if (subtitulo || maiusculas(puro) || /^[IVX]+\.\d+\.? .{1,80}[^.;:,]$/.test(puro)) { alinhar = 'left'; negrito = true; }
       const recuo = '&nbsp;'.repeat(l.length - l.trimStart().length);
       let corpo = escHtml(negrito ? puro : t).replace(/\*\*(?=\S)(.*?\S)\*\*/g, '<strong>$1</strong>');
