@@ -31,7 +31,7 @@
     { alvos: [PRIMEIRA + ' [data-acao="concluir"]'], tit: 'Concluir', txt: 'Ao terminar o processo, clique aqui. Ele sai da lista; se marcar por engano, dá para desfazer.' },
     { alvos: [PRIMEIRA + ' [data-acao="enviar"]'], tit: 'Enviar', txt: 'Manda o processo para a fila de outra pessoa, com um motivo.' },
     { alvos: [PRIMEIRA + ' [data-acao="devolver"]'], tit: 'Devolver', txt: 'Devolve o processo a quem cuida dele, com um motivo.' },
-    { alvos: ['.linha [data-macao="abrir"]'], tit: 'Minuta', txt: 'Quando há um texto preparado para o processo, este botão o abre, com opção de copiar.' },
+    { alvos: ['.linha [data-macao="abrir"]'], tit: 'Minuta', txt: 'Quando há um texto preparado para o processo, este botão o abre, com opção de copiar. O nome do botão diz o tipo do ato (sentença, decisão, despacho, certidão ou ato ordinatório).' },
     { alvos: ['.jz-etq'], tit: 'Recomendação JS ou JT', txt: 'JS é a recomendação da Substituta e JT, a do Titular. Clique na etiqueta para ler o texto.' },
 
     { area: 'metas', so11: true, extra: true, alvos: ['#btn-areas'], anel: true, tit: 'Menu', txt: 'Clique neste botão (☰) para abrir as outras áreas do painel e a aparência (clara ou escura). Cada área tem o seu próprio passeio.' },

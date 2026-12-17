@@ -24,15 +24,17 @@
     const m = M();
     if (!PERFIS_MINUTAS.includes(st.perfil)) { m.lista = {}; return; }
     try {
-      const linhas = await todas((a, b) => st.sb.from('minutas_residente').select('numero,arquivo,enviado_em,concluida_em').order('numero').range(a, b));
-      m.lista = Object.fromEntries(linhas.map(r => [r.numero, { arquivo: r.arquivo, enviadoEm: ms(r.enviado_em), concluidaEm: ms(r.concluida_em) }]));
+      const linhas = await todas((a, b) => st.sb.from('minutas_residente').select('numero,arquivo,enviado_em,concluida_em,tipo').order('numero').range(a, b));
+      m.lista = Object.fromEntries(linhas.map(r => [r.numero, { arquivo: r.arquivo, enviadoEm: ms(r.enviado_em), concluidaEm: ms(r.concluida_em), tipo: r.tipo || null }]));
     } catch (e) { console.error(e); }
   };
 
   // Botão na linha da fila (só para quem pode ler e só se o processo tem minuta).
   P.botaoMinuta = function (l) {
-    if (!PERFIS_MINUTAS.includes(st.perfil) || !M().lista[digitos(l.n)]) return '';
-    return `<button class="btn" type="button" data-macao="abrir" data-n="${esc(digitos(l.n))}" data-balao="Ver a minuta feita por IA" aria-description="Ver a minuta feita por IA">Minuta</button>`;
+    const it = PERFIS_MINUTAS.includes(st.perfil) && M().lista[digitos(l.n)];
+    if (!it) return '';
+    // O texto diz o tipo do ato (Alberto, 17/12/2026); sem aviso "INÍCIO DA …", só "Minuta".
+    return `<button class="btn" type="button" data-macao="abrir" data-n="${esc(digitos(l.n))}" data-balao="Ver a minuta feita por IA" aria-description="Ver a minuta feita por IA">${esc(R.nomeDaMinuta(it.tipo, true))}</button>`;
   };
 
   // Texto a copiar como minuta (sem o controle de leitura, as linhas em branco e o título do ato): R.textoDaMinuta.
@@ -74,7 +76,7 @@
     const t = m.textos[s.n];
     const corpo = t == null ? (s.erro ? '<p class="aviso erro">Não foi possível abrir a minuta agora.</p>' : '<p>Carregando…</p>') : corpoDaMinuta(t);
     el.innerHTML = `<div class="modal-fundo" data-macao="fechar-fundo"><div class="modal em-modal" role="dialog" aria-modal="true" aria-labelledby="min-modal-tit">
-      <h2 id="min-modal-tit">Minuta · <span class="mono">${esc(fmtCNJ(s.n))}</span></h2>
+      <h2 id="min-modal-tit">${esc(R.nomeDaMinuta((m.lista[s.n] && m.lista[s.n].tipo) || (t != null ? R.tipoDaMinuta(t) : null)))} · <span class="mono">${esc(fmtCNJ(s.n))}</span></h2>
       <div class="corpo">
         ${corpo}
         <div class="linha-botoes">

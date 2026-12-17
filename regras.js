@@ -1265,6 +1265,14 @@
     for (const l of String(texto == null ? '' : texto).split(/\r?\n/)) { const a = linhaDoAviso(l); if (a) return a[0]; }
     return null;
   }
+  // Nome do botão e da janela da minuta pelo tipo (Alberto, 17/12/2026); `curto` abrevia o ato ordinatório no botão.
+  // O tipo da lista vem da coluna gerada minutas_residente.tipo (sql/minutas_tipo.sql), com a mesma regra de AVISOS_MINUTA.
+  const NOMES_MINUTA = { sentenca: 'Sentença', decisao: 'Decisão', despacho: 'Despacho', certidao: 'Certidão', ato: 'Ato Ordinatório' };
+  function nomeDaMinuta(tipo, curto) {
+    const n = NOMES_MINUTA[tipo];
+    if (!n) return 'Minuta';
+    return 'Minuta de ' + (curto && tipo === 'ato' ? 'Ato Ord.' : n);
+  }
   const ehLinhaDePontos = l => /^\s*[·.]{4,}\s*$/.test(l);
   // Título do ato ("DECISÃO", "SENTENÇA TIPO A"…): o PJe já põe a descrição do ato, então não vai na cópia (Alberto, 14/12/2026).
   const ehTituloDoAto = l => { const t = l.replace(/\*\*/g, '').trim(); return t.length <= 60 && t === t.toLocaleUpperCase('pt-BR') && /^(SENTEN[ÇC]A|DECIS[ÃA]O|DESPACHO|CERTID[ÃA]O|ATO ORDINAT[ÓO]RIO)\b/.test(t); };
@@ -1374,6 +1382,6 @@
     paraPlanilha, tarefasParaPlanilha, slug, normTexto, soDigitos, chaveEmail, emailConcluido, pedidoDespacho,
     lerAnalise, analiseDesatualizada, classificarAnalises, mdParaHtml, LIMITE_ANALISE,
     lerRecomendacao, recomendacaoDesatualizada, LIMITE_RECOMENDACAO,
-    minutaFormatada, controleDaMinuta, tipoDaMinuta, textoDaMinuta, avisoFechoMinuta,
+    minutaFormatada, controleDaMinuta, tipoDaMinuta, nomeDaMinuta, textoDaMinuta, avisoFechoMinuta,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
