@@ -1314,7 +1314,9 @@
   // para o PJe não abrir espaço entre as linhas.
   function minutaFormatada(minuta) {
     const linhas = String(minuta == null ? '' : minuta).split(/\r?\n/).filter(l => l.trim() !== '');
-    const limpa = l => l.replace(/\*\*(?=\S)(.*?\S)\*\*/g, '$1');
+    // **negrito** e __sublinhado__ (Alberto, 17/12/2026); linhas de traços baixos ("____") ficam como estão.
+    const SUBLINHADO = /__(?=[^\s_])([^_]*[^\s_])__/g;
+    const limpa = l => l.replace(/\*\*(?=\S)(.*?\S)\*\*/g, '$1').replace(SUBLINHADO, '$1');
     const maiusculas = t => t.length < 90 && t === t.toLocaleUpperCase('pt-BR') && /[A-ZÀ-Ú]{3}/.test(t);
     const escHtml = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const paragrafos = [];
@@ -1332,7 +1334,7 @@
       else if ((i === 0 && maiusculas(puro) && !/^[IVX]+\b/.test(puro)) || /^(DECISÃO|SENTENÇA|DESPACHO|ATO ORDINATÓRIO|CERTIDÃO)$/.test(puro)) { alinhar = 'center'; negrito = true; }
       else if (subtitulo || maiusculas(puro) || /^[IVX]+\.\d+\.? .{1,80}[^.;:,]$/.test(puro)) { alinhar = 'left'; negrito = true; }
       const recuo = '&nbsp;'.repeat(l.length - l.trimStart().length);
-      let corpo = escHtml(negrito ? puro : t).replace(/\*\*(?=\S)(.*?\S)\*\*/g, '<strong>$1</strong>');
+      let corpo = escHtml(negrito ? puro : t).replace(/\*\*(?=\S)(.*?\S)\*\*/g, '<strong>$1</strong>').replace(SUBLINHADO, '<u>$1</u>');
       if (negrito) corpo = `<strong>${corpo}</strong>`;
       const antes = paragrafos[paragrafos.length - 1];
       const junta = antes && ((assinatura === 'nome' && antes.assinatura === 'aviso') || (assinatura === 'cargo' && antes.assinatura === 'nome'));
