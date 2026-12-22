@@ -211,12 +211,45 @@
       resultados();
     }
     else if (acao === 'copiar') copiar(a);
+    else if (acao === 'ampliar') ampliar(a);
   });
   // Abrir e fechar uma categoria no menu não redesenha a tela; o estado fica guardado para quando ela for redesenhada.
   v.addEventListener('toggle', e => {
     const d = e.target; if (!d.matches || !d.matches('details[data-cat]')) return;
     const s = A(); if (d.open) s.abertas.add(d.dataset.cat); else s.abertas.delete(d.dataset.cat);
   }, true);
+  // ---------- ampliar imagem ----------
+  // A imagem larga fica ilegível na coluna do guia (sobretudo no celular): ela vira um botão com lupa que a abre numa janela.
+  // Só depois de carregada se sabe o tamanho real; ícones (menos de 160 px) e imagens dentro de link ficam como estão.
+  const LUPA = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5 14 14M7 5.2v3.6M5.2 7h3.6"/></svg>';
+  const LARGURA_CELULAR = 900; // no celular a imagem abre com esta largura, com rolagem para os lados
+  v.addEventListener('load', e => {
+    const img = e.target;
+    if (img.tagName !== 'IMG' || !img.closest('.guia') || img.closest('button, a') || img.naturalWidth < 160) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'aj-ampliar'; b.dataset.aacao = 'ampliar'; b.setAttribute('aria-label', 'Ampliar imagem' + (img.alt ? ': ' + img.alt : ''));
+    b.innerHTML = `<span class="aj-lupa">${LUPA}<span>Ampliar</span></span>`;
+    img.replaceWith(b); b.prepend(img);
+  }, true);   // "load" não sobe pela página: precisa da fase de captura
+  // <dialog> do navegador: Esc fecha, o foco fica preso na janela e volta para a imagem ao fechar.
+  function ampliar(b) {
+    const img = b.querySelector('img'); if (!img) return;
+    const d = document.createElement('dialog');
+    d.className = 'aj-zoom'; d.setAttribute('aria-label', 'Imagem ampliada');
+    d.innerHTML = '<div class="aj-zoom-barra"><span></span><button type="button" class="btn">Fechar</button></div><div class="aj-zoom-area" tabindex="0"></div>';
+    const g = new Image(); g.src = img.src; g.alt = img.alt;
+    const area = d.querySelector('.aj-zoom-area'), dica = d.querySelector('.aj-zoom-barra span');
+    area.append(g);
+    const medir = () => {
+      const cabe = area.clientWidth;
+      g.style.width = Math.min(img.naturalWidth, cabe < 700 ? LARGURA_CELULAR : cabe) + 'px';
+      dica.textContent = area.scrollWidth > cabe + 1 ? 'Arraste para ver a imagem toda' : '';
+    };
+    d.addEventListener('click', e => { if (e.target === d || e.target === area || e.target.closest('.btn')) d.close(); });
+    d.addEventListener('close', () => { window.removeEventListener('resize', medir); d.remove(); b.focus({ preventScroll: true }); });
+    window.addEventListener('resize', medir);
+    document.body.append(d); d.showModal(); medir();
+  }
   async function copiar(b) {
     const texto = b.querySelector('span').innerText.trim();
     const ok = () => P.toast(texto.length > 60 ? 'Texto copiado.' : 'Copiado: ' + texto);

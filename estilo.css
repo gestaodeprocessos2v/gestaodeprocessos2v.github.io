@@ -633,6 +633,26 @@ a.btn { display: inline-block; text-decoration: none; }
 .guia li li::marker { font-weight: 600; }
 .guia img { display: block; max-width: 100%; height: auto; margin: 14px 0 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
 .guia img + img { margin-top: 12px; }
+/* Imagem que abre ampliada (ajuda-ui.js): no computador, a lupa aparece ao passar o mouse; no toque, um "Ampliar" fica abaixo, para não cobrir a imagem; a janela é um <dialog>, com rolagem quando a imagem não cabe. */
+.aj-ampliar { position: relative; display: block; width: fit-content; max-width: 100%; margin: 14px 0 8px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: zoom-in; }
+.aj-ampliar img { margin: 0; }
+.aj-ampliar:hover img { border-color: var(--accent); }
+.aj-ampliar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.aj-lupa { position: absolute; right: 6px; bottom: 6px; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); opacity: 0; transition: opacity .15s; }
+.aj-lupa span { display: none; }
+.aj-ampliar:hover .aj-lupa, .aj-ampliar:focus-visible .aj-lupa { opacity: 1; }
+@media (hover: none) {
+  .aj-lupa { position: static; display: flex; justify-content: flex-end; gap: 5px; width: auto; height: auto; padding: 5px 2px 0; border: 0; background: none; box-shadow: none; opacity: 1; font-size: 13px; font-weight: 600; line-height: 1.4; }
+  .aj-lupa span { display: inline; }
+}
+.aj-zoom { width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--ink); overscroll-behavior: contain; }
+.aj-zoom[open] { display: flex; flex-direction: column; }
+.aj-zoom-barra { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 8px; border-bottom: 1px solid var(--line); background: var(--surface); font-size: 14px; color: var(--muted); }
+.aj-zoom-barra .btn { color: var(--ink); }
+.aj-zoom-area { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.aj-zoom-area:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.aj-zoom-area img { display: block; max-width: none; height: auto; margin: 0 auto; background: #fff; }
+body:has(.aj-zoom[open]) { overflow: hidden; }
 .guia a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .guia a:hover { text-decoration-thickness: 2px; }
 /* Texto copiável (realce amarelo no Word): no meio da frase vira uma etiqueta; o parágrafo inteiro vira um bloco. */
@@ -657,6 +677,7 @@ a.btn { display: inline-block; text-decoration: none; }
   .aj-res-item { grid-template-columns: 1fr; }
   .aj-res-ir { grid-column: 1; grid-row: auto; }
   .aj-guia { padding: 24px 18px 20px; }
+  .guia table { display: block; width: fit-content; max-width: 100%; overflow-x: auto; }   /* tabela larga rola sozinha, não a página */
   .aj-titulo { font-size: 1.45rem; margin-bottom: 20px; }
   .guia { font-size: 15.5px; }
   .guia ol, .guia ul { padding-left: 1.4em; }
