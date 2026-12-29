@@ -838,6 +838,14 @@ p.atualizacao:has(.atalhos) { margin-bottom: 10px; }   /* espaço até o quadro 
 .dica-ordem { min-width: 1.5em; padding-top: 8px; text-align: right; }
 .dica-item textarea { flex: 1 1 260px; min-width: 0; }
 .dica-acoes { display: flex; gap: 4px; flex-wrap: wrap; }
+.dica-anim { flex: 1 0 100%; display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; padding-left: calc(1.5em + 8px); color: var(--muted); }
+.modal.dica-modal.com-video { width: min(100%, 760px); }
+.dica-video { margin: 12px 0 0; }
+.dica-video video { display: block; width: 100%; aspect-ratio: 8 / 5; border: 1px solid var(--line); border-radius: var(--r); }
+.dica-video-pe { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 34px; margin-top: 6px; }
+.dica-previa { width: min(94vw, 900px); padding: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); text-align: right; }
+.dica-previa::backdrop { background: rgba(0, 0, 0, .55); }
+.dica-previa video { display: block; width: 100%; max-height: 76vh; margin-bottom: 10px; }
 @media (max-width: 560px) {
   .modal-fundo:has(.qd-modal) { padding: 0; }
   .modal.qd-modal { width: 100%; max-height: 100dvh; height: 100dvh; border-radius: 0; }

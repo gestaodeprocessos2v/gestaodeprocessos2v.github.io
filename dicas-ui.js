@@ -3,7 +3,8 @@
    quando nem o tour "Como usar" (tour-ui.js) nem o quadro "Regras da fila" (quadro-ui.js) abriram (app.js, abrirAvisosEntrada).
    As dicas seguem em sequência: cada entrada mostra a seguinte à última que a pessoa viu e, no fim, recomeçam.
    O Gestor escreve as dicas em Painel do Gestor → Configurações → "Dicas do dia" (config, chave "dicas", valor
-   { lista: [{ id, texto }] }; todos leem, só o Gestor grava). O que cada pessoa viu fica em preferencias.dica_ultima e
+   { lista: [{ id, texto, video }] }; todos leem, só o Gestor grava). "video" é opcional: nome de um MP4 curto e sem som na área privada
+   "dicas" do Storage (sql/dicas_animacoes.sql), baixado só quando a dica aparece. O que cada pessoa viu fica em preferencias.dica_ultima e
    dicas_ocultar (cada um só lê e grava a própria linha; sql/preferencias_dicas.sql). Botão "Dica do dia" na linha de
    atualização da Fila, ao lado de "Regras da fila" e "Como usar". */
 (function () {
@@ -12,7 +13,8 @@
   if (!P || !P.render) return;
   const { st, esc, toast, falha, iso } = P;
   const $ = sel => document.querySelector(sel);
-  const MAX = 400;
+  const MAX = 400, AREA = 'dicas', MAX_VIDEO = 3 * 1024 * 1024;
+  const semMovimento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Estado da janela: ultima/ocultar vêm do banco; aberto/i são da tela.
   const E = () => st.dica || (st.dica = { lido: false, ultima: null, ocultar: false, aberto: false, i: 0, inicio: 0, avanco: 0 });
@@ -93,9 +95,9 @@
     if (!d.aberto || !l.length) { el.innerHTML = ''; return; }
     if (d.i >= l.length) d.i = 0;
     const dica = l[d.i], n = l.length;
-    el.innerHTML = `<div class="modal-fundo" data-dcacao="fechar-fundo"><div class="modal qd-modal dica-modal" role="dialog" aria-modal="true" aria-labelledby="dica-tit" aria-describedby="dica-txt">
+    el.innerHTML = `<div class="modal-fundo" data-dcacao="fechar-fundo"><div class="modal qd-modal dica-modal${dica.video ? ' com-video' : ''}" role="dialog" aria-modal="true" aria-labelledby="dica-tit" aria-describedby="dica-txt">
       <h2 id="dica-tit"><span aria-hidden="true">💡</span> Dica do dia<span class="dica-num small muted">${n > 1 ? `Dica ${d.i + 1} de ${n}` : ''}</span><button type="button" class="qd-x" data-dcacao="fechar" aria-label="Fechar">×</button></h2>
-      <div class="corpo"><p id="dica-txt" class="dica-txt">${esc(dica.texto)}</p></div>
+      <div class="corpo"><p id="dica-txt" class="dica-txt">${esc(dica.texto)}</p>${dica.video ? htmlVideo() : ''}</div>
       <div class="qd-rodape">
         ${ehGestor() ? '<span></span>' : `<label class="qd-ocultar"><input type="checkbox" id="dica-ocultar"${d.ocultar ? ' checked' : ''}> Não mostrar dicas ao entrar</label>`}
         <div class="qd-rodape-dir">
@@ -106,7 +108,43 @@
     </div></div>`;
     const foco = el.querySelector('[data-dcacao="proxima"]') || el.querySelector('.qd-rodape .btn.primario');
     if (foco && !el.contains(document.activeElement)) foco.focus();
+    if (dica.video) mostrarVideo(dica.video);
   }
+
+  // ---------- animação da dica ----------
+  // Endereço local (blob:) de cada vídeo já baixado nesta visita, para não baixar de novo ao voltar à dica.
+  const baixados = new Map();
+  function enderecoVideo(nome) {
+    if (!baixados.has(nome)) {
+      const p = st.sb.storage.from(AREA).download(nome).then(({ data, error }) => { if (error) throw error; return URL.createObjectURL(data); });
+      baixados.set(nome, p);
+      p.catch(() => baixados.delete(nome));   // falhou: tenta de novo na próxima vez
+    }
+    return baixados.get(nome);
+  }
+  const htmlVideo = () => `<figure class="dica-video"><video muted loop playsinline aria-label="Animação da dica, sem som"></video>
+      <figcaption class="dica-video-pe"><span class="small muted" role="status">Carregando a animação…</span><button type="button" class="btn discreto" data-dcacao="pausar" hidden>Pausar</button><button type="button" class="btn discreto" data-dcacao="ampliar" hidden>Ampliar</button></figcaption></figure>`;
+  async function mostrarVideo(nome) {
+    const fig = $('#modal-dica .dica-video'), v = fig.querySelector('video'), aviso = fig.querySelector('[role="status"]');
+    try {
+      const url = await enderecoVideo(nome);
+      if (!fig.isConnected) return;   // a pessoa já passou para outra dica
+      v.src = url; aviso.textContent = '';
+      const bt = fig.querySelector('[data-dcacao="pausar"]');
+      bt.textContent = 'Iniciar'; bt.hidden = false; fig.querySelector('[data-dcacao="ampliar"]').hidden = false;
+      v.addEventListener('play', () => { bt.textContent = 'Pausar'; });
+      v.addEventListener('pause', () => { bt.textContent = 'Continuar'; });
+      if (!semMovimento()) v.play().catch(() => {});   // o navegador não deixou iniciar sozinho: fica o botão "Iniciar"
+    } catch (e) {
+      console.warn('Não consegui carregar a animação da dica.', e);
+      if (fig.isConnected) { v.hidden = true; aviso.textContent = 'Não consegui carregar a animação.'; }
+    }
+  }
+  function ampliar() {
+    const v = $('#modal-dica .dica-video video'); if (!v) return;
+    if (v.requestFullscreen) v.requestFullscreen().catch(() => {}); else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();   // iPhone
+  }
+  document.addEventListener('fullscreenchange', () => { const v = $('#modal-dica .dica-video video'); if (v) v.controls = document.fullscreenElement === v; });
 
   // ---------- botão na Fila ----------
   P.botaoDica = function () {
@@ -116,10 +154,12 @@
   };
 
   // ---------- cadastro (Painel do Gestor → Configurações) ----------
-  const copia = l => l.map(x => ({ id: x.id, texto: x.texto }));
+  // No rascunho, "arquivo" é o vídeo escolhido e ainda não enviado (só sobe em "Salvar dicas").
+  const item = x => Object.assign({ id: x.id, texto: x.texto }, x.video ? { video: x.video } : {});
+  const copia = l => l.map(item);
   const rasc = () => st.dicasRasc || (st.dicasRasc = copia(lista()));
-  const limpa = l => l.map(x => ({ id: x.id, texto: String(x.texto || '').trim() })).filter(x => x.texto);
-  const alterado = () => JSON.stringify(limpa(rasc())) !== JSON.stringify(limpa(lista()));
+  const limpa = l => l.map(x => Object.assign(item(x), { texto: String(x.texto || '').trim() })).filter(x => x.texto);
+  const alterado = () => rasc().some(x => x.arquivo) || JSON.stringify(limpa(rasc())) !== JSON.stringify(limpa(lista()));
   const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   P.painelDicasGestao = function () {
@@ -132,10 +172,16 @@
           <button type="button" class="btn discreto" data-dcacao="descer" data-i="${i}"${i === r.length - 1 ? ' disabled' : ''} aria-label="Descer a dica ${i + 1}">↓</button>
           <button type="button" class="btn discreto" data-dcacao="excluir" data-i="${i}">Excluir</button>
         </span>
+        <span class="dica-anim small">
+          ${x.arquivo ? `<span>Animação nova: ${esc(x.arquivo.name)} (${tamanho(x.arquivo.size)})</span>` : x.video ? '<span>Com animação</span>' : ''}
+          ${x.arquivo || x.video ? `<button type="button" class="btn discreto" data-dcacao="ver-video" data-i="${i}" aria-label="Ver a animação da dica ${i + 1}">Ver</button>` : ''}
+          <button type="button" class="btn discreto" data-dcacao="por-video" data-i="${i}" aria-label="${x.arquivo || x.video ? 'Trocar' : 'Incluir'} animação da dica ${i + 1}">${x.arquivo || x.video ? 'Trocar' : 'Incluir'} animação</button>
+          ${x.arquivo || x.video ? `<button type="button" class="btn discreto" data-dcacao="tirar-video" data-i="${i}" aria-label="Retirar a animação da dica ${i + 1}">Retirar</button>` : ''}
+        </span>
       </li>`).join('');
     return `<section class="painel largo" id="painel-dicas">
       <h2>Dicas do dia</h2>
-      <p>Uma dica abre ao entrar no painel para quem tem fila (Servidor, Estagiário, Residente e Diretor de Secretaria) e para o Servidor eventual, quando o tour “Como usar” e o quadro “Regras da fila” não abrem. As dicas seguem esta ordem: cada entrada mostra a seguinte à última que a pessoa viu e, no fim, recomeçam. Na janela, a pessoa passa para a próxima, volta à anterior ou desliga as dicas ao entrar; o botão “Dica do dia”, na Fila, abre as dicas quando ela quiser. Sem nenhuma dica, nada aparece. Para você, as dicas não abrem sozinhas: use “Ver as dicas” (mostra as dicas já salvas) ou o botão “Dica do dia” da Fila.</p>
+      <p>Uma dica abre ao entrar no painel para quem tem fila (Servidor, Estagiário, Residente e Diretor de Secretaria) e para o Servidor eventual, quando o tour “Como usar” e o quadro “Regras da fila” não abrem. As dicas seguem esta ordem: cada entrada mostra a seguinte à última que a pessoa viu e, no fim, recomeçam. Na janela, a pessoa passa para a próxima, volta à anterior ou desliga as dicas ao entrar; o botão “Dica do dia”, na Fila, abre as dicas quando ela quiser. Sem nenhuma dica, nada aparece. Para você, as dicas não abrem sozinhas: use “Ver as dicas” (mostra as dicas já salvas) ou o botão “Dica do dia” da Fila. A dica pode ter uma animação: vídeo MP4 curto, sem som, de até 3 MB, que só quem entra no painel consegue ver. Ela é enviada em “Salvar dicas”.</p>
       ${r.length ? `<ol class="dica-lista">${linhas}</ol>` : '<p class="small muted">Nenhuma dica cadastrada.</p>'}
       <div class="linha-botoes">
         <button class="btn" type="button" data-dcacao="incluir">Incluir dica</button>
@@ -147,16 +193,57 @@
     </section>`;
   };
 
+  const tamanho = b => b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB';
+  function escolherVideo(i) {
+    const x = rasc()[i]; if (!x) return;
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'video/mp4,.mp4';
+    inp.addEventListener('change', () => {
+      const f = inp.files[0]; if (!f) return;
+      if (f.type !== 'video/mp4') return toast('A animação precisa ser um vídeo MP4.');
+      if (f.size > MAX_VIDEO) return toast(`O vídeo tem ${tamanho(f.size)}. O limite é 3 MB.`);
+      x.arquivo = f; P.render();
+    });
+    inp.click();
+  }
+  async function verVideo(i) {
+    const x = rasc()[i], el = $('#modal-dica'); if (!x) return;
+    let url;
+    try { url = x.arquivo ? URL.createObjectURL(x.arquivo) : await enderecoVideo(x.video); } catch (e) { return falha(e); }
+    el.innerHTML = `<dialog class="dica-previa" aria-label="Animação da dica ${i + 1}"><video src="${esc(url)}" muted loop playsinline controls></video><button type="button" class="btn primario">Fechar</button></dialog>`;
+    const d = el.querySelector('dialog');
+    d.addEventListener('close', () => { if (x.arquivo) URL.revokeObjectURL(url); d.remove(); });
+    d.querySelector('button').addEventListener('click', () => d.close());
+    d.showModal(); if (!semMovimento()) d.querySelector('video').play().catch(() => {});
+  }
+
   async function salvar() {
     if (st.gravando) return;
-    const nova = limpa(rasc());
-    st.gravando = true;
+    const r = rasc(), area = st.sb.storage.from(AREA), enviados = [];
+    const semTexto = r.findIndex(x => x.arquivo && !String(x.texto || '').trim());
+    if (semTexto >= 0) return toast(`Escreva o texto da dica ${semTexto + 1}, que tem animação.`);
+    const antes = lista().map(x => x.video).filter(Boolean);
+    st.gravando = true; estadoCadastro();
     try {
+      // Primeiro os vídeos, depois a lista: se algo falhar, a lista gravada nunca aponta para um vídeo que não existe.
+      const novos = {};
+      for (const x of r) if (x.arquivo) {
+        const nome = `${x.id}-${Date.now().toString(36)}.mp4`;
+        const { error } = await area.upload(nome, x.arquivo, { contentType: 'video/mp4', cacheControl: '31536000' });
+        if (error) throw error;
+        enviados.push(nome); novos[x.id] = nome;
+      }
+      const nova = limpa(r.map(x => novos[x.id] ? { id: x.id, texto: x.texto, video: novos[x.id] } : x));
       const { error } = await st.sb.from('config').upsert({ chave: 'dicas', valor: { lista: nova }, atualizado_em: iso(Date.now()), atualizado_por: st.email }, { onConflict: 'chave' });
       if (error) throw error;
+      enviados.length = 0;
       st.dicas = nova; st.dicasRasc = null;
+      const sobra = antes.filter(n => !nova.some(x => x.video === n));
+      if (sobra.length) area.remove(sobra).then(({ error: e }) => { if (e) console.warn('Não consegui apagar animações antigas.', e); });
       toast(nova.length ? 'Dicas salvas.' : 'Dicas apagadas. Nenhuma dica vai aparecer.');
-    } catch (e) { falha(e); }
+    } catch (e) {
+      if (enviados.length) area.remove(enviados).catch(() => {});
+      falha(e);
+    }
     st.gravando = false; P.render();
   }
 
@@ -173,6 +260,11 @@
     if (acao === 'abrir') P.abrirDica(false);
     else if (acao === 'fechar') fechar();
     else if (acao === 'fechar-fundo' && e.target === b) fechar();
+    else if (acao === 'pausar') { const v = $('#modal-dica .dica-video video'); if (v.paused) v.play().catch(() => {}); else v.pause(); }
+    else if (acao === 'ampliar') ampliar();
+    else if (acao === 'por-video') escolherVideo(i);
+    else if (acao === 'ver-video') verVideo(i);
+    else if (acao === 'tirar-video') { const x = rasc()[i]; delete x.arquivo; delete x.video; P.render(); }
     else if (acao === 'proxima') mover(1);
     else if (acao === 'anterior') mover(-1);
     else if (acao === 'incluir') {
@@ -193,7 +285,7 @@
     estadoCadastro();
   });
   document.addEventListener('keydown', e => {
-    if (!E().aberto) return;
+    if (!E().aberto || document.fullscreenElement) return;
     const campo = e.target && e.target.matches && e.target.matches('input, textarea, select');
     if (e.key === 'Escape') { e.preventDefault(); fechar(); }
     else if (e.key === 'ArrowRight' && !campo) { e.preventDefault(); mover(1); }
