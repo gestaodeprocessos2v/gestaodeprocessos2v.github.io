@@ -122,23 +122,31 @@
     }
     return baixados.get(nome);
   }
-  const htmlVideo = () => `<figure class="dica-video"><video muted loop playsinline aria-label="Animação da dica, sem som"></video>
-      <figcaption class="dica-video-pe"><span class="small muted" role="status">Carregando a animação…</span><button type="button" class="btn discreto" data-dcacao="pausar" hidden>Pausar</button><button type="button" class="btn discreto" data-dcacao="ampliar" hidden>Ampliar</button></figcaption></figure>`;
+  const htmlVideo = () => `<figure class="dica-video"><div class="dica-video-tela"><video muted loop playsinline data-dcacao="video" aria-label="Animação da dica, sem som"></video></div>
+      <figcaption class="dica-video-pe"><span class="small muted" role="status">Carregando a animação…</span><button type="button" class="btn discreto" data-dcacao="recomecar" hidden>Recomeçar</button><button type="button" class="btn discreto" data-dcacao="voltar5" aria-label="Voltar 5 segundos" hidden>Voltar 5s</button><button type="button" class="btn discreto" data-dcacao="pausar" hidden>Pausar</button><button type="button" class="btn discreto" data-dcacao="ampliar" hidden>Ampliar</button></figcaption></figure>`;
   async function mostrarVideo(nome) {
     const fig = $('#modal-dica .dica-video'), v = fig.querySelector('video'), aviso = fig.querySelector('[role="status"]');
     try {
       const url = await enderecoVideo(nome);
       if (!fig.isConnected) return;   // a pessoa já passou para outra dica
       v.src = url; aviso.textContent = '';
-      const bt = fig.querySelector('[data-dcacao="pausar"]');
-      bt.textContent = 'Iniciar'; bt.hidden = false; fig.querySelector('[data-dcacao="ampliar"]').hidden = false;
-      v.addEventListener('play', () => { bt.textContent = 'Pausar'; });
-      v.addEventListener('pause', () => { bt.textContent = 'Continuar'; });
+      const bt = fig.querySelector('[data-dcacao="pausar"]'), tela = fig.querySelector('.dica-video-tela');
+      bt.textContent = 'Iniciar'; fig.querySelectorAll('.btn').forEach(b => { b.hidden = false; });
+      tela.classList.add('parado');   // símbolo ▶ no centro enquanto o vídeo está parado
+      v.addEventListener('play', () => { bt.textContent = 'Pausar'; tela.classList.remove('parado'); });
+      v.addEventListener('pause', () => { bt.textContent = 'Continuar'; tela.classList.add('parado'); });
       if (!semMovimento()) v.play().catch(() => {});   // o navegador não deixou iniciar sozinho: fica o botão "Iniciar"
     } catch (e) {
       console.warn('Não consegui carregar a animação da dica.', e);
       if (fig.isConnected) { v.hidden = true; aviso.textContent = 'Não consegui carregar a animação.'; }
     }
+  }
+  const videoDaDica = () => $('#modal-dica .dica-video video');
+  const tocar = v => v.play().catch(() => {});
+  // Botão "Pausar" e clique no vídeo. Em tela cheia (com os controles do navegador), o próprio navegador já trata o clique.
+  function alternarVideo(clique) {
+    const v = videoDaDica(); if (!v || !v.src || (clique && v.controls)) return;
+    if (v.paused) tocar(v); else v.pause();
   }
   function ampliar() {
     const v = $('#modal-dica .dica-video video'); if (!v) return;
@@ -260,7 +268,10 @@
     if (acao === 'abrir') P.abrirDica(false);
     else if (acao === 'fechar') fechar();
     else if (acao === 'fechar-fundo' && e.target === b) fechar();
-    else if (acao === 'pausar') { const v = $('#modal-dica .dica-video video'); if (v.paused) v.play().catch(() => {}); else v.pause(); }
+    else if (acao === 'pausar') alternarVideo();
+    else if (acao === 'video') alternarVideo(true);
+    else if (acao === 'recomecar') { const v = videoDaDica(); v.currentTime = 0; tocar(v); }
+    else if (acao === 'voltar5') { const v = videoDaDica(); v.currentTime = Math.max(0, v.currentTime - 5); }
     else if (acao === 'ampliar') ampliar();
     else if (acao === 'por-video') escolherVideo(i);
     else if (acao === 'ver-video') verVideo(i);
